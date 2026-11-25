@@ -100,6 +100,9 @@ type Task struct {
 }
 
 func NewClient(config Config) (*client, error) {
+	if !model.IsValidCloudRegion(config.Region) {
+		return nil, errors.New("invalid region")
+	}
 	c := &client{
 		id:     config.ID,
 		key:    config.Key,
