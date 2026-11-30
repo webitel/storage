@@ -12,6 +12,7 @@ import (
 	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/utils"
 	"github.com/webitel/storage/web"
+	"github.com/webitel/wlog"
 )
 
 const (
@@ -86,14 +87,16 @@ func streamFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	}
 
 	// TODO DEV-4661
-	if file.Channel != nil && *file.Channel == model.UploadFileChannelCall {
+	isCallRecord := file.Channel != nil && *file.Channel == model.UploadFileChannelCall
+	if isCallRecord {
 		if !allowTimeLimited(r.Context(), c, file.CreatedAt) {
 			c.Err = errNoPermissionRecordFile
 			return
 		}
 	}
 
-	if file.Thumbnail != nil && query.Get("fetch_thumbnail") == "true" {
+	thumbnail := file.Thumbnail != nil && query.Get("fetch_thumbnail") == "true"
+	if thumbnail {
 		file.BaseFile = file.Thumbnail.BaseFile
 	}
 
@@ -123,6 +126,14 @@ func streamFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	reader, c.Err = c.App.FilePolicyForDownload(file.DomainId, &file.BaseFile, reader)
 	if c.Err != nil {
 		return
+	}
+
+	if isCallRecord && !thumbnail && isPlaybackStart(ranges) {
+		c.Log.Info("call recording playback",
+			wlog.Int64("domain_id", file.DomainId),
+			wlog.Int64("file_id", file.Id),
+			wlog.String("call_id", file.Uuid),
+		)
 	}
 
 	if w.Header().Get("Content-Encoding") == "" {
