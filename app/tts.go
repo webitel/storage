@@ -87,9 +87,6 @@ func (a *App) applyTtsProfile(provider string, params *tts.TTSParams) (string, m
 	}
 
 	if !profile.Enabled {
-		if optional {
-			return provider, nil
-		}
 		return "", model.NewBadRequestError("tts.profile.disabled", "Profile is disabled")
 	}
 
