@@ -101,9 +101,7 @@ func (CognitiveProfile) EntityName() string {
 }
 
 func (c *CognitiveProfile) IsValid() AppError {
-	if _, ok := c.Properties[CognitiveProfileKeyLocationField]; ok {
-		return NewBadRequestError("model.cognitive_profile.key_location.app_error", "key_location is not supported")
-	}
+	delete(c.Properties, CognitiveProfileKeyLocationField)
 
 	region := c.Properties.GetString(CognitiveProfileRegionField)
 	if region != "" && !IsValidCloudRegion(region) {
