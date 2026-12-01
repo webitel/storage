@@ -190,7 +190,7 @@ func (a *App) GetSessionFromCtx(ctx context.Context) (*auth_manager.Session, mod
 	}
 
 	if session.IsExpired() {
-		return nil, model.NewInternalError("api.context.session_expired.app_error", "token="+token)
+		return nil, model.NewInternalError("api.context.session_expired.app_error", "session expired")
 	}
 
 	session.SetIp(clientIpFromGrpcContext(ctx))

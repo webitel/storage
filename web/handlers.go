@@ -48,7 +48,7 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err.GetStatusCode() == http.StatusInternalServerError {
 				c.Err = err
 			} else {
-				c.Err = model.NewInternalError("api.context.session_expired.app_error", "token="+token)
+				c.Err = model.NewInternalError("api.context.session_expired.app_error", "session expired")
 			}
 		} else {
 			c.Session = *session
