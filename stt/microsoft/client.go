@@ -3,9 +3,6 @@ package microsoft
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,26 +18,22 @@ import (
 
 const (
 	ClientName = "Microsoft"
-	HookName   = "Webitel STT"
 )
 
 var ErrNotFound = errors.New("Not found files")
 
 type client struct {
-	id        int
-	key       string
-	region    string
-	http      http.Client
-	host      string
-	signature string
-	cbUri     string
+	id     int
+	key    string
+	region string
+	http   http.Client
+	host   string
 }
 
 type Config struct {
-	Id       int    `json:"id"`
-	Callback string `json:"callback"`
-	Key      string `json:"key"`
-	Region   string `json:"region"`
+	ID     int    `json:"id"`
+	Key    string `json:"key"`
+	Region string `json:"region"`
 }
 
 type transcriptRequest struct {
@@ -107,29 +100,15 @@ type Task struct {
 }
 
 func NewClient(config Config) (*client, error) {
-	h := hmac.New(sha256.New, []byte("bla bla"))
 	c := &client{
-		id:        config.Id,
-		key:       config.Key,
-		region:    config.Region,
-		cbUri:     config.Callback,
-		http:      http.Client{},
-		host:      fmt.Sprintf("https://%s.api.cognitive.microsoft.com", config.Region),
-		signature: hex.EncodeToString(h.Sum(nil)),
+		id:     config.ID,
+		key:    config.Key,
+		region: config.Region,
+		http:   http.Client{},
+		host:   fmt.Sprintf("https://%s.api.cognitive.microsoft.com", config.Region),
 	}
 
-	// c.getWebHook()
-
 	return c, nil
-}
-
-type Hook struct {
-	DisplayName string `json:"displayName"`
-	Status      string `json:"status"`
-	WebUrl      string `json:"webUrl"`
-	Links       struct {
-		Test string `json:"test"`
-	} `json:"links"`
 }
 
 func (c *client) Transcript(ctx context.Context, id int64, fileUri, locale string) (model.FileTranscript, error) {
@@ -164,10 +143,6 @@ func (c *client) Transcript(ctx context.Context, id int64, fileUri, locale strin
 	}
 
 	return res, nil
-}
-
-func (c *client) Callback(req map[string]any) error {
-	panic("TODO")
 }
 
 func (t Task) Finished() bool {
@@ -330,109 +305,6 @@ func (c *client) WaitFoSuccess(ctx context.Context, t *Task) (ok bool, err error
 			}
 		}
 	}
-}
-
-func (c *client) getWebHook() (any, error) {
-	var data []byte
-
-	req, err := http.NewRequest("GET", fmt.Sprintf("%s/speechtotext/v3.0/webhooks", c.host), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Ocp-Apim-Subscription-Key", c.key)
-
-	res, err := c.http.Do(req)
-	defer res.Body.Close()
-
-	if data, err = ioutil.ReadAll(res.Body); err != nil {
-		return nil, err
-	}
-
-	var hooks struct {
-		Values []Hook `json:"values"`
-	}
-
-	err = json.Unmarshal(data, &hooks)
-	if err != nil {
-		return nil, err
-	}
-
-	var h *Hook
-
-	for _, v := range hooks.Values {
-		if v.DisplayName == HookName {
-			h = &v
-			break
-		}
-	}
-
-	if h == nil {
-		if h, err = c.registerWebHook(c.cbUri); err != nil {
-			return nil, err
-		}
-	}
-
-	err = c.testHook(*h)
-	if err != nil {
-		return nil, err
-	}
-
-	return data, nil
-}
-
-func (c *client) testHook(h Hook) error {
-	req, err := http.NewRequest("POST", h.Links.Test, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Ocp-Apim-Subscription-Key", c.key)
-
-	res, err := c.http.Do(req)
-	defer res.Body.Close()
-
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (c *client) registerWebHook(uri string) (*Hook, error) {
-	var data []byte
-
-	in := `{
-  "displayName": "%s",
-  "properties": {
-    "secret": "%s",
-    "profile_id": %d
-  },
-  "webUrl": "%s",
-  "events": {
-    "transcriptionCompletion": true
-  },
-  "description": "I registered this URL to get a POST request for each completed transcription."
-}`
-	in = fmt.Sprintf(in, HookName, c.signature, c.id, uri)
-
-	req, err := http.NewRequest("POST", fmt.Sprintf("%s/speechtotext/v3.0/webhooks", c.host), bytes.NewBuffer([]byte(in)))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Ocp-Apim-Subscription-Key", c.key)
-
-	res, err := c.http.Do(req)
-	defer res.Body.Close()
-
-	if data, err = ioutil.ReadAll(res.Body); err != nil {
-		return nil, err
-	}
-
-	var h Hook
-	err = json.Unmarshal(data, &h)
-	if err != nil {
-		return nil, err
-	}
-	return &h, nil
 }
 
 func getTranscript(data []byte) ([]model.TranscriptPhrase, []model.TranscriptChannel) {

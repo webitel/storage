@@ -2,10 +2,9 @@ package microsoft
 
 import "encoding/json"
 
-func ConfigFromJson(id int, cb string, data []byte) Config {
+func ConfigFromJson(id int, data []byte) Config {
 	var c Config
 	json.Unmarshal(data, &c)
-	c.Callback = cb
-	c.Id = id
+	c.ID = id
 	return c
 }
