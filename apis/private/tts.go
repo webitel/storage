@@ -63,7 +63,7 @@ func (api *API) InitTTS() {
 }
 
 func doTTSByProfile(c *Context, w http.ResponseWriter, r *http.Request) {
-	wlog.Debug(fmt.Sprintf("[%s] start %s", c.RequestId, r.RequestURI))
+	wlog.Debug(fmt.Sprintf("[%s] start %s", c.RequestId, r.URL.Path))
 	params := TtsParamsFromRequest(r)
 	if r.Header.Get("X-TTS-Prepare") == "true" {
 		t := time.Now()
