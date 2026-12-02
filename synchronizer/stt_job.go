@@ -27,7 +27,8 @@ func (s *SttJob) Execute() {
 	n := time.Now()
 
 	wlog.Debug(fmt.Sprintf("[stt] job_id: %d, file_id: %d start transcript to %v", s.file.Id, s.file.FileId, p.Locale))
-	t, err := s.app.TranscriptFile(s.file.FileId, p)
+
+	_, err := s.app.TranscriptFile(s.file.FileId, p)
 	if err != nil {
 		wlog.Error(err.Error())
 		if err = s.app.Store.SyncFile().SetError(s.file.Id, err); err != nil {
@@ -35,7 +36,7 @@ func (s *SttJob) Execute() {
 		}
 		return
 	} else {
-		wlog.Debug(fmt.Sprintf("[stt] file %d, transcript: %s", s.file.FileId, t.Transcript))
+		wlog.Debug(fmt.Sprintf("[stt] job_id: %d, file_id: %d transcript saved", s.file.Id, s.file.FileId))
 	}
 
 	err = s.app.Store.SyncFile().Remove(s.file.Id)
