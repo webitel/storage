@@ -1,25 +1,31 @@
 package tts
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/webitel/storage/model"
+	"github.com/webitel/wlog"
 )
 
 const (
 	ttsWebitelResource = "/synthesize/audio"
 )
 
-var (
-	wbtTTSEndpoint = "https://f500-176-39-35-14.ngrok-free.app"
-)
+var wbtTTSEndpoint string
 
 func SetWbtTTSEndpoint(endpoint string) {
 	wbtTTSEndpoint = endpoint
 }
 
 func Webitel(req TTSParams) (io.ReadCloser, *string, *int, error) {
+	if wbtTTSEndpoint == "" {
+		return nil, nil, nil, model.NewCustomCodeError("tts.webitel.not_configured", "Webitel TTS endpoint is not configured", http.StatusServiceUnavailable)
+	}
+
 	req.Text = strings.TrimSpace(req.Text)
 	l := len(req.Text)
 
@@ -31,7 +37,12 @@ func Webitel(req TTSParams) (io.ReadCloser, *string, *int, error) {
 	data.Set("text", req.Text)
 	data.Set("speaker_id", "0")
 
-	u, _ := url.ParseRequestURI(wbtTTSEndpoint)
+	u, err := url.ParseRequestURI(wbtTTSEndpoint)
+	if err != nil {
+		wlog.Error(fmt.Sprintf("[tts] webitel endpoint: %s", err.Error()))
+
+		return nil, nil, nil, model.NewCustomCodeError("tts.webitel.invalid_endpoint", "Webitel TTS endpoint is invalid", http.StatusServiceUnavailable)
+	}
 	u.Path = ttsWebitelResource
 	urlStr := u.String()
 
