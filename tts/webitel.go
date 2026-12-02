@@ -8,21 +8,31 @@ import (
 	"strings"
 
 	"github.com/webitel/storage/model"
-	"github.com/webitel/wlog"
 )
 
 const (
 	ttsWebitelResource = "/synthesize/audio"
 )
 
-var wbtTTSEndpoint string
+var wbtTTSEndpoint *url.URL
 
-func SetWbtTTSEndpoint(endpoint string) {
-	wbtTTSEndpoint = endpoint
+func SetWbtTTSEndpoint(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return err
+	}
+
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("webitel tts endpoint %q: absolute http(s) url required", endpoint)
+	}
+
+	wbtTTSEndpoint = u
+
+	return nil
 }
 
 func Webitel(req TTSParams) (io.ReadCloser, *string, *int, error) {
-	if wbtTTSEndpoint == "" {
+	if wbtTTSEndpoint == nil {
 		return nil, nil, nil, model.NewCustomCodeError("tts.webitel.not_configured", "Webitel TTS endpoint is not configured", http.StatusServiceUnavailable)
 	}
 
@@ -37,12 +47,7 @@ func Webitel(req TTSParams) (io.ReadCloser, *string, *int, error) {
 	data.Set("text", req.Text)
 	data.Set("speaker_id", "0")
 
-	u, err := url.ParseRequestURI(wbtTTSEndpoint)
-	if err != nil {
-		wlog.Error(fmt.Sprintf("[tts] webitel endpoint: %s", err.Error()))
-
-		return nil, nil, nil, model.NewCustomCodeError("tts.webitel.invalid_endpoint", "Webitel TTS endpoint is invalid", http.StatusServiceUnavailable)
-	}
+	u := *wbtTTSEndpoint
 	u.Path = ttsWebitelResource
 	urlStr := u.String()
 
