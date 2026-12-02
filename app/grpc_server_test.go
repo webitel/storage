@@ -44,7 +44,7 @@ func TestGetSessionFromCtxDoesNotLeakToken(t *testing.T) {
 			a := &App{sessionManager: &fakeAuthManager{
 				session: &auth_manager.Session{UserId: 1, Expire: 1},
 			}}
-			ctx := metadata.NewIncomingContext(context.Background(), tc.md)
+			ctx := metadata.NewIncomingContext(t.Context(), tc.md)
 
 			_, err := a.GetSessionFromCtx(ctx)
 			if err == nil {
