@@ -112,6 +112,9 @@ type MediaFileStore interface {
 	Get(domainId int64, id int) (*model.MediaFile, model.AppError)
 	Delete(ctx context.Context, domainId, id int64) model.AppError
 	DeleteReturning(ctx context.Context, r *model.DeleteMediaFileRequest) (*model.MediaFile, model.AppError)
+	PersonalGreetingOwner(ctx context.Context, domainID, userID int64) (*model.PersonalGreetingOwner, model.AppError)
+	CreatePersonalGreeting(ctx context.Context, file *model.MediaFile) (*model.MediaFile, model.AppError)
+	SearchPersonalGreeting(ctx context.Context, domainID, userID int64, search *model.ListRequest) ([]*model.MediaFile, model.AppError)
 
 	Save(file *model.MediaFile) StoreChannel
 	GetAllByDomain(domain string, offset, limit int) StoreChannel
