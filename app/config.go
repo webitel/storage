@@ -41,7 +41,9 @@ func loadConfig(fileName string) (*model.Config, model.AppError) {
 	}
 
 	if config.TtsEndpoint != "" {
-		tts.SetWbtTTSEndpoint(config.TtsEndpoint)
+		if err = tts.SetWbtTTSEndpoint(config.TtsEndpoint); err != nil {
+			return nil, model.NewInternalError("app.config.load_config.tts_endpoint.app_error", err.Error())
+		}
 	}
 
 	if !config.Log.Console && !config.Log.Otel && len(config.Log.File) == 0 {
