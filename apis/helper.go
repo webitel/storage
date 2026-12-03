@@ -21,6 +21,10 @@ func (r HttpRange) ContentRange(size int64) string {
 	return fmt.Sprintf("bytes %d-%d/%d", r.Start, r.Start+r.Length-1, size)
 }
 
+func isPlaybackStart(ranges []HttpRange) bool {
+	return len(ranges) == 0 || ranges[0].Start == 0
+}
+
 var errFailedToOverlapRange = model.NewBadRequestError("api.helper.parse_range.failed_to_overlap.app_error", "")
 var errFailedRange = model.NewBadRequestError("api.helper.parse_range.failed_range.app_error", "")
 
