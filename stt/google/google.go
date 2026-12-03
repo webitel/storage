@@ -152,10 +152,6 @@ func (g *Stt) Transcript(ctx context.Context, id int64, fileUri, locale string) 
 	return transcript, nil
 }
 
-func (g *Stt) Callback(req map[string]interface{}) error {
-	panic("TODO")
-}
-
 func (g *Stt) rm(object string) error {
 	o := g.storageCli.Bucket(g.bucket).Object(object)
 	ctx := context.Background()

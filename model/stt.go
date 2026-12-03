@@ -1,9 +1,6 @@
 package model
 
-var (
-	SttCacheSize = 100
-	JobCacheSize = 10000
-)
+var SttCacheSize = 100
 
 type TranscriptOptions struct {
 	ProfileId       *int   `json:"profile_id"`

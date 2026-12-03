@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/webitel/storage/stt/google"
@@ -23,10 +22,6 @@ var (
 
 func (app *App) GetSttProfileById(id int) (*model.CognitiveProfile, model.AppError) {
 	return app.Store.CognitiveProfile().GetById(int64(id))
-}
-
-func (app *App) JobCallbackUri(profileId int64) string {
-	return app.Config().ServiceSettings.PublicHost + "/api/storage/jobs/callback?profile_id=" + strconv.Itoa(int(profileId))
 }
 
 func (app *App) GetSttProfile(id *int, syncTime *int64) (*model.CognitiveProfile, model.AppError) {
@@ -81,7 +76,7 @@ func (app *App) getSttProfile(id *int, syncTime *int64) (p *model.CognitiveProfi
 	switch p.Provider {
 	case microsoft.ClientName:
 
-		if p.Instance, err = microsoft.NewClient(microsoft.ConfigFromJson(*id, app.JobCallbackUri(p.Id), p.JsonProperties())); err != nil {
+		if p.Instance, err = microsoft.NewClient(microsoft.ConfigFromJson(*id, p.JsonProperties())); err != nil {
 			// TODO
 		}
 	case google.ClientName:
@@ -120,9 +115,6 @@ func (app *App) TranscriptFile(fileId int64, options model.TranscriptOptions) (*
 	}
 
 	ctx, _ := context.WithTimeout(context.TODO(), time.Hour*2) // TODO
-
-	//app.jobCallback.Add(fileId, cn)
-	//defer app.jobCallback.Remove(fileId)
 
 	if transcript, e := stt.Transcript(ctx, fileId, app.publicUri(fileUri), p.GetLocale(options.Locale)); e != nil {
 		return nil, model.NewInternalError("app.stt.transcript.err", e.Error())

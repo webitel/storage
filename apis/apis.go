@@ -18,7 +18,6 @@ type RoutesPublic struct {
 	MediaFiles          *mux.Router // '/media
 	AnyFiles            *mux.Router // for chat
 	Files               *mux.Router // for chat
-	Jobs                *mux.Router
 	Tts                 *mux.Router
 }
 
@@ -40,7 +39,6 @@ func Init(a *app.App, root *mux.Router) *API {
 	api.PublicRoutes.MediaFiles = api.PublicRoutes.ApiRoot.PathPrefix("/media").Subrouter()
 	api.PublicRoutes.CallRecordingsFiles = api.PublicRoutes.ApiRoot.PathPrefix("/recordings").Subrouter()
 	api.PublicRoutes.Files = api.PublicRoutes.ApiRoot.PathPrefix("/file").Subrouter()
-	api.PublicRoutes.Jobs = api.PublicRoutes.ApiRoot.PathPrefix("/jobs").Subrouter()
 	api.PublicRoutes.Tts = api.PublicRoutes.ApiRoot.PathPrefix("/tts").Subrouter()
 
 	api.PublicRoutes.AnyFiles = api.PublicRoutes.ApiRoot.PathPrefix(model.AnyFileRouteName).Subrouter()
@@ -49,7 +47,6 @@ func Init(a *app.App, root *mux.Router) *API {
 	api.InitCallRecordingsFiles()
 	api.InitAnyFile()
 	api.InitFile()
-	api.InitJobs()
 	api.InitTts()
 
 	return api

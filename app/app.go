@@ -64,7 +64,6 @@ type App struct {
 
 	fileBackendCache *utils.Cache
 	sttProfilesCache *utils.Cache
-	jobCallback      *utils.Cache
 
 	Store store.Store
 
@@ -125,7 +124,6 @@ func New(options ...string) (outApp *App, outErr error) {
 		},
 		fileBackendCache: utils.NewLru(model.BackendCacheSize),
 		sttProfilesCache: utils.NewLru(model.SttCacheSize),
-		jobCallback:      utils.NewLru(model.JobCacheSize),
 		ctx:              context.Background(),
 	}
 	app.Srv.Router = app.Srv.RootRouter.PathPrefix("/").Subrouter()
