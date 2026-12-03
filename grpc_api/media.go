@@ -83,6 +83,35 @@ func (api *media) ReadMediaFileNA(ctx context.Context, in *storage.ReadMediaFile
 	return toGrpcMediaFile(file), nil
 }
 
+func (api *media) SearchPersonalGreeting(ctx context.Context, in *storage.SearchPersonalGreetingRequest) (*storage.ListMedia, error) {
+	session, err := api.ctrl.GetSessionFromCtx(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	req := &model.ListRequest{
+		Page:    int(in.GetPage()),
+		PerPage: int(in.GetSize()),
+		Fields:  in.GetFields(),
+		Sort:    in.GetSort(),
+	}
+
+	list, endOfList, err := api.ctrl.SearchPersonalGreeting(ctx, session, req)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]*storage.MediaFile, 0, len(list))
+	for _, v := range list {
+		items = append(items, toGrpcMediaFile(v))
+	}
+
+	return &storage.ListMedia{
+		Next:  !endOfList,
+		Items: items,
+	}, nil
+}
+
 func (api *media) DeleteMediaFile(ctx context.Context, in *storage.DeleteMediaFileRequest) (*storage.MediaFile, error) {
 	session, err := api.ctrl.GetSessionFromCtx(ctx)
 	if err != nil {
@@ -109,5 +138,23 @@ func toGrpcMediaFile(src *model.MediaFile) *storage.MediaFile {
 		Name:      src.Name,
 		Size:      src.Size,
 		MimeType:  src.MimeType,
+		Source:    mediaFileSourceGrpc(src.Source),
+	}
+}
+
+func mediaFileSourceGrpc(source *string) storage.MediaFileSource {
+	if source == nil {
+		return storage.MediaFileSource_UnknownSource
+	}
+
+	switch *source {
+	case model.MediaFileSourceUpload:
+		return storage.MediaFileSource_UploadSource
+	case model.MediaFileSourceTts:
+		return storage.MediaFileSource_TtsSource
+	case model.MediaFileSourcePersonalGreeting:
+		return storage.MediaFileSource_PersonalGreetingSource
+	default:
+		return storage.MediaFileSource_UnknownSource
 	}
 }

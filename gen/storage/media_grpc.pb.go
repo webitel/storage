@@ -19,10 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	MediaFileService_SearchMediaFile_FullMethodName = "/storage.MediaFileService/SearchMediaFile"
-	MediaFileService_ReadMediaFile_FullMethodName   = "/storage.MediaFileService/ReadMediaFile"
-	MediaFileService_DeleteMediaFile_FullMethodName = "/storage.MediaFileService/DeleteMediaFile"
-	MediaFileService_ReadMediaFileNA_FullMethodName = "/storage.MediaFileService/ReadMediaFileNA"
+	MediaFileService_SearchMediaFile_FullMethodName        = "/storage.MediaFileService/SearchMediaFile"
+	MediaFileService_ReadMediaFile_FullMethodName          = "/storage.MediaFileService/ReadMediaFile"
+	MediaFileService_DeleteMediaFile_FullMethodName        = "/storage.MediaFileService/DeleteMediaFile"
+	MediaFileService_ReadMediaFileNA_FullMethodName        = "/storage.MediaFileService/ReadMediaFileNA"
+	MediaFileService_SearchPersonalGreeting_FullMethodName = "/storage.MediaFileService/SearchPersonalGreeting"
 )
 
 // MediaFileServiceClient is the client API for MediaFileService service.
@@ -36,6 +37,8 @@ type MediaFileServiceClient interface {
 	// Remove MediaFile
 	DeleteMediaFile(ctx context.Context, in *DeleteMediaFileRequest, opts ...grpc.CallOption) (*MediaFile, error)
 	ReadMediaFileNA(ctx context.Context, in *ReadMediaFileRequest, opts ...grpc.CallOption) (*MediaFile, error)
+	// Personal greetings of the current agent user
+	SearchPersonalGreeting(ctx context.Context, in *SearchPersonalGreetingRequest, opts ...grpc.CallOption) (*ListMedia, error)
 }
 
 type mediaFileServiceClient struct {
@@ -82,6 +85,15 @@ func (c *mediaFileServiceClient) ReadMediaFileNA(ctx context.Context, in *ReadMe
 	return out, nil
 }
 
+func (c *mediaFileServiceClient) SearchPersonalGreeting(ctx context.Context, in *SearchPersonalGreetingRequest, opts ...grpc.CallOption) (*ListMedia, error) {
+	out := new(ListMedia)
+	err := c.cc.Invoke(ctx, MediaFileService_SearchPersonalGreeting_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MediaFileServiceServer is the server API for MediaFileService service.
 // All implementations must embed UnimplementedMediaFileServiceServer
 // for forward compatibility
@@ -93,6 +105,8 @@ type MediaFileServiceServer interface {
 	// Remove MediaFile
 	DeleteMediaFile(context.Context, *DeleteMediaFileRequest) (*MediaFile, error)
 	ReadMediaFileNA(context.Context, *ReadMediaFileRequest) (*MediaFile, error)
+	// Personal greetings of the current agent user
+	SearchPersonalGreeting(context.Context, *SearchPersonalGreetingRequest) (*ListMedia, error)
 	mustEmbedUnimplementedMediaFileServiceServer()
 }
 
@@ -111,6 +125,9 @@ func (UnimplementedMediaFileServiceServer) DeleteMediaFile(context.Context, *Del
 }
 func (UnimplementedMediaFileServiceServer) ReadMediaFileNA(context.Context, *ReadMediaFileRequest) (*MediaFile, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ReadMediaFileNA not implemented")
+}
+func (UnimplementedMediaFileServiceServer) SearchPersonalGreeting(context.Context, *SearchPersonalGreetingRequest) (*ListMedia, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SearchPersonalGreeting not implemented")
 }
 func (UnimplementedMediaFileServiceServer) mustEmbedUnimplementedMediaFileServiceServer() {}
 
@@ -197,6 +214,24 @@ func _MediaFileService_ReadMediaFileNA_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MediaFileService_SearchPersonalGreeting_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SearchPersonalGreetingRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MediaFileServiceServer).SearchPersonalGreeting(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MediaFileService_SearchPersonalGreeting_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MediaFileServiceServer).SearchPersonalGreeting(ctx, req.(*SearchPersonalGreetingRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MediaFileService_ServiceDesc is the grpc.ServiceDesc for MediaFileService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -219,6 +254,10 @@ var MediaFileService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReadMediaFileNA",
 			Handler:    _MediaFileService_ReadMediaFileNA_Handler,
+		},
+		{
+			MethodName: "SearchPersonalGreeting",
+			Handler:    _MediaFileService_SearchPersonalGreeting_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
