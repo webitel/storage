@@ -183,11 +183,14 @@ func downloadFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	if isRecordFile(file) {
 		if !allowTimeLimited(r.Context(), c, file.CreatedAt) {
 			c.Err = errNoPermissionRecordFile
+
 			return
 		}
+
 		if !c.Session.HasAction(model.PermissionDownloadRecordFile) ||
 			!c.Session.GetPermission(model.PERMISSION_SCOPE_RECORD_FILE).CanRead() {
 			c.Err = errNoDownloadRecordFile
+
 			return
 		}
 	}
@@ -234,15 +237,17 @@ func allowTimeLimited(ctx context.Context, c *Context, createdAt int64) bool {
 	return false
 }
 
-// isRecordFile reports whether the file is an audio or video recording of a call or a screen.
+// isRecordFile reports whether the file is a call or screen recording, i.e. not a screenshot or a PDF.
 func isRecordFile(f *model.File) bool {
 	if f.Channel == nil {
 		return false
 	}
+
 	switch *f.Channel {
 	case model.UploadFileChannelCall, model.UploadFileChannelScreenRecording:
-		return strings.HasPrefix(f.MimeType, "audio/") || strings.HasPrefix(f.MimeType, "video/")
+		return !strings.HasPrefix(f.MimeType, model.ImageMimePrefix) && !strings.HasPrefix(f.MimeType, model.PdfMimePrefix)
 	}
+
 	return false
 }
 
