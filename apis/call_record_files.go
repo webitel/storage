@@ -93,6 +93,14 @@ func streamFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if file.Channel != nil && *file.Channel == model.UploadFileChannelScreenRecording {
+		if permission := c.Session.GetPermission(model.PermissionScreenRecordings); !permission.CanRead() {
+			c.Err = c.App.MakePermissionError(&c.Session, permission, auth_manager.PERMISSION_ACCESS_READ)
+
+			return
+		}
+	}
+
 	if file.Thumbnail != nil && query.Get("fetch_thumbnail") == "true" {
 		file.BaseFile = file.Thumbnail.BaseFile
 	}
