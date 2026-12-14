@@ -11,4 +11,6 @@ const (
 	PermissionScopeFiles            = "files" //"file_policies"
 	PermissionScreenRecordings      = "screen_recordings"
 	PermissionVideocallFiles        = "videocall_files"
+
+	PermissionDownloadRecordFile = "download_record_file"
 )
