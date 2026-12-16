@@ -4,28 +4,29 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/webitel/storage/gen/storage"
 )
 
-// Media file sources.
 const (
-	MediaFileSourceUpload           = "upload"
-	MediaFileSourceTts              = "tts"
-	MediaFileSourcePersonalGreeting = "personal_greeting"
+	// MaxPersonalGreetings limits personal greetings per agent.
+	MaxPersonalGreetings = 5
+	// MaxPersonalGreetingDuration cuts longer personal greeting recordings.
+	MaxPersonalGreetingDuration = 10 * time.Minute
 )
-
-// MaxPersonalGreetings limits personal greetings per agent.
-const MaxPersonalGreetings = 5
 
 type MediaFile struct {
 	BaseFile
 	DomainRecord
-	DomainName string  `json:"-" db:"domain_name"`
-	Source     *string `json:"source,omitempty" db:"source"`
+	DomainName string                  `json:"-" db:"domain_name"`
+	Source     storage.MediaFileSource `json:"source" db:"source"`
 }
 
 type SearchMediaFile struct {
 	ListRequest
-	Ids []uint32
+	Ids       []uint32
+	Sources   []storage.MediaFileSource
+	CreatedBy []int64
 }
 
 func (MediaFile) DefaultOrder() string {
@@ -98,16 +99,14 @@ func NewDeleteMediaFileRequest(id int, force bool) *DeleteMediaFileRequest {
 
 // IsPersonalGreetingOf reports whether the file is a personal greeting recorded by the user.
 func (a *MediaFile) IsPersonalGreetingOf(userID int64) bool {
-	return a.Source != nil && *a.Source == MediaFileSourcePersonalGreeting &&
+	return a.Source == storage.MediaFileSource_PersonalGreetingSource &&
 		a.CreatedBy != nil && int64(a.CreatedBy.Id) == userID
 }
 
-// PersonalGreetingOwner is the user state checked before a personal greeting is saved.
+// PersonalGreetingOwner is the user data used to name a personal greeting.
 type PersonalGreetingOwner struct {
-	UserName  string `db:"user_name"`
-	Timezone  string `db:"timezone"`
-	IsAgent   bool   `db:"is_agent"`
-	Greetings int    `db:"greetings"`
+	UserName string `db:"user_name"`
+	Timezone string `db:"timezone"`
 }
 
 const personalGreetingUserNameMax = 80

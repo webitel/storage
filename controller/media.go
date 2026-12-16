@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/webitel/engine/pkg/wbt/auth_manager"
+	"github.com/webitel/storage/gen/storage"
 	"github.com/webitel/storage/model"
 )
 
@@ -55,18 +56,12 @@ func (c *Controller) CreatePersonalGreeting(ctx context.Context, session *auth_m
 	return c.app.SavePersonalGreeting(ctx, src, mediaFile)
 }
 
-func (c *Controller) SearchPersonalGreeting(ctx context.Context, session *auth_manager.Session, search *model.ListRequest) ([]*model.MediaFile, bool, model.AppError) {
-	if !session.HasCallCenterLicense() {
-		return nil, false, model.NewForbiddenError("media.greeting.license", "Call center license required")
-	}
-
-	return c.app.SearchPersonalGreeting(ctx, session.Domain(0), session.UserId, search)
-}
-
 func (c *Controller) SearchMediaFile(session *auth_manager.Session, domainId int64, search *model.SearchMediaFile) ([]*model.MediaFile, bool, model.AppError) {
 	permission := session.GetPermission(model.PERMISSION_SCOPE_MEDIA_FILE)
 	if !permission.CanRead() {
-		return nil, false, c.app.MakePermissionError(session, permission, auth_manager.PERMISSION_ACCESS_READ)
+		// an agent may list own personal greetings
+		search.Sources = []storage.MediaFileSource{storage.MediaFileSource_PersonalGreetingSource}
+		search.CreatedBy = []int64{session.UserId}
 	}
 
 	list, next, err := c.app.GetMediaFilePage(session.Domain(domainId), search)

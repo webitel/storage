@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/webitel/storage/gen/storage"
 	"github.com/webitel/storage/model"
 )
 
@@ -131,23 +132,25 @@ func saveMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 
 	defer r.Body.Close()
 
-	source := r.URL.Query().Get("source")
-	switch source {
-	case "", model.MediaFileSourceUpload, model.MediaFileSourceTts, model.MediaFileSourcePersonalGreeting:
-	default:
-		c.SetInvalidUrlParam("source")
+	source := storage.MediaFileSource_UnknownSource
 
-		return
+	if v := r.URL.Query().Get("source"); v != "" {
+		s, ok := storage.MediaFileSource_value[v]
+		if !ok {
+			c.SetInvalidUrlParam("source")
+
+			return
+		}
+
+		source = storage.MediaFileSource(s)
 	}
 
 	create := func(src io.ReadCloser, file *model.MediaFile) (*model.MediaFile, model.AppError) {
-		if source == model.MediaFileSourcePersonalGreeting {
+		if source == storage.MediaFileSource_PersonalGreetingSource {
 			return c.Ctrl.CreatePersonalGreeting(r.Context(), &c.Session, src, file)
 		}
 
-		if source != "" {
-			file.Source = model.NewString(source)
-		}
+		file.Source = source
 
 		return c.Ctrl.CreateMediaFile(&c.Session, src, file)
 	}
@@ -184,7 +187,7 @@ func saveMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 			part.Close()
 
 			// a personal greeting is a single recording
-			if source == model.MediaFileSourcePersonalGreeting {
+			if source == storage.MediaFileSource_PersonalGreetingSource {
 				break
 			}
 		}

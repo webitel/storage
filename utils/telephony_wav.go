@@ -5,14 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const telephonyWavTimeout = 60 * time.Second
 
-// TelephonyWav converts an audio file to WAV PCM 16 bit mono 8 kHz.
-func TelephonyWav(ctx context.Context, src, dst string) error {
+// TelephonyWav converts a browser recording to WAV PCM 16 bit mono 8 kHz, cut to maxDuration.
+func TelephonyWav(ctx context.Context, src, dst string, maxDuration time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, telephonyWavTimeout)
 	defer cancel()
 
@@ -20,7 +21,10 @@ func TelephonyWav(ctx context.Context, src, dst string) error {
 	cmd := exec.CommandContext(ctx, "ffmpeg",
 		"-v", "error",
 		"-y",
+		"-format_whitelist", "matroska,ogg,mov,wav",
+		"-protocol_whitelist", "file",
 		"-i", src,
+		"-t", strconv.FormatFloat(maxDuration.Seconds(), 'f', -1, 64),
 		"-vn",
 		"-ac", "1",
 		"-ar", "8000",
