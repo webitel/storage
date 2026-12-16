@@ -71,6 +71,7 @@ type Config struct {
 	ServerSettings     ServerSettings         `json:"server_settings"`
 	ProxyUploadUrl     string                 `json:"proxy_upload" flag:"proxy_upload||Proxy upload url" env:"PROXY_UPLOAD"`
 	ProxyConfigFile    string                 `json:"proxy_config_file" flag:"proxy_config_file||Proxy settings file (http_proxy/https_proxy/no_proxy) watched for changes" env:"PROXY_CONFIG_FILE"`
+	EgressAllow        string                 `json:"egress_allow" flag:"egress_allow||Private addresses and host names a URL from a tenant may reach: addr[:ports], separated by spaces" env:"EGRESS_ALLOW"`
 	MaxSafeUploadSleep time.Duration          `json:"safe_upload_max_sleep" flag:"safe_upload_max_sleep|60sec|Maximum upload second sleep process" env:"SAFE_UPLOAD_MAX_SLEEP"`
 	Thumbnail          ThumbnailSettings      `json:"thumbnail"`
 	Log                LogSettings            `json:"log"`
