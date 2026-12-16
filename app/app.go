@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"sync/atomic"
 	"time"
 
@@ -18,12 +17,12 @@ import (
 	"github.com/webitel/webitel-go-kit/infra/health"
 	healthhttp "github.com/webitel/webitel-go-kit/infra/health/http"
 	"github.com/webitel/webitel-go-kit/infra/health/sdnotify"
-	"github.com/webitel/webitel-go-kit/infra/httpproxy"
 	wlogger "github.com/webitel/webitel-go-kit/infra/logger_client"
 	otelhealth "github.com/webitel/webitel-go-kit/infra/otel/instrumentation/health"
 	otelsdk "github.com/webitel/webitel-go-kit/infra/otel/sdk"
 	"github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq"
 	wlogadapter "github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq/pkg/adapter/wlog"
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 	watcherkit "github.com/webitel/webitel-go-kit/pkg/watcher"
 	"github.com/webitel/wlog"
 
@@ -67,9 +66,8 @@ type App struct {
 
 	Store store.Store
 
-	ProxyManager     *httpproxy.Manager
-	proxyWatchStop   context.CancelFunc
-	uploadFileClient *http.Client
+	egressClient     *httpclient.Client
+	uploadFileClient *httpclient.Client
 
 	Log        *wlog.Logger
 	configFile string
@@ -203,24 +201,7 @@ func New(options ...string) (outApp *App, outErr error) {
 		return nil, fmt.Errorf("unable to start health registry: %w", err)
 	}
 
-	// Bind http.DefaultTransport to the proxy manager before any outbound
-	// client is built, so every default-transport call site follows the
-	// watched proxy settings without a restart.
-	app.ProxyManager = httpproxy.NewManager(httpproxy.WithLogger(slogLog))
-	if err := app.ProxyManager.HookDefaultTransport(); err != nil {
-		return nil, err
-	}
-
-	watchCtx, watchCancel := context.WithCancel(app.ctx)
-	app.proxyWatchStop = watchCancel
-
-	go func() {
-		// WatchFile logs its own setup failures; empty path keeps
-		// environment-based settings.
-		_ = app.ProxyManager.WatchFile(watchCtx, config.ProxyConfigFile)
-	}()
-
-	if outErr = app.initUploadFileClient(config); outErr != nil {
+	if outErr = app.initHTTPClients(config); outErr != nil {
 		return nil, outErr
 	}
 
@@ -308,29 +289,6 @@ func New(options ...string) (outApp *App, outErr error) {
 	app.health.Informational(health.SystemRabbitMQ, app.rabbitConn.Ping)
 
 	return app, outErr
-}
-
-// initUploadFileClient builds the HTTP client used by the UploadFileUrl API.
-// The legacy proxy_upload setting, when set, keeps the previous static-proxy
-// behavior and takes precedence over the dynamic proxy manager.
-func (app *App) initUploadFileClient(config *model.Config) error {
-	if config.ProxyUploadUrl == "" {
-		// No timeout: parity with http.DefaultClient, the URL may point to a
-		// file of arbitrary size.
-		app.uploadFileClient = app.ProxyManager.Client(0)
-		return nil
-	}
-	proxyURL, err := url.Parse(config.ProxyUploadUrl)
-	if err != nil {
-		return fmt.Errorf("unable to parse proxy_upload url: %w", err)
-	}
-	app.uploadFileClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}}
-
-	return nil
-}
-
-func (app *App) UploadFileClient() *http.Client {
-	return app.uploadFileClient
 }
 
 // in DB directory.wbt_class `files` object is called `record_file`
@@ -538,10 +496,6 @@ func (app *App) Shutdown() {
 		}
 
 		cancel()
-	}
-
-	if app.proxyWatchStop != nil {
-		app.proxyWatchStop()
 	}
 
 	if app.Srv.Server != nil {

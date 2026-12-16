@@ -5,24 +5,28 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/webitel/storage/app"
+	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/utils/mimex"
+)
+
+const (
+	errRedirectPlaybackMethodID   = "api.redirect.playback.method"
+	errRedirectPlaybackReadID     = "api.redirect.playback.read"
+	errRedirectPlaybackNotAudioID = "api.redirect.playback.not_audio"
 )
 
 func (api *API) InitRedirect() {
 	api.Routes.Redirect.Handle("/playback", api.ApiHandler(redirectPlayback)).Methods("GET")
 }
 
-func redirectPlayback(ctx *Context, w http.ResponseWriter, r *http.Request) {
+func redirectPlayback(c *Context, w http.ResponseWriter, r *http.Request) {
 	var (
 		url, method string
-		headers     map[string]string
-		req         *http.Request
-		res         *http.Response
-		err         error
 		body        bytes.Buffer
 	)
 	params := r.URL.Query()
-	headers = make(map[string]string)
+	headers := make(http.Header)
 	for key, value := range params {
 		var firstValue string
 		if len(value) != 0 {
@@ -38,41 +42,32 @@ func redirectPlayback(ctx *Context, w http.ResponseWriter, r *http.Request) {
 		case ".mp3", ".wav":
 			continue
 		default:
-			headers[key] = firstValue
+			headers.Set(key, firstValue)
 		}
 	}
 
 	switch method {
 	case http.MethodGet, "":
-		req, err = http.NewRequest(http.MethodGet, url, nil)
-		if err != nil {
-			w.WriteHeader(http.StatusInternalServerError)
-			w.Write([]byte(err.Error()))
-			return
-		}
 	default:
-		w.WriteHeader(http.StatusBadRequest)
+		c.Err = model.NewBadRequestError(errRedirectPlaybackMethodID, "method must be GET")
 		return
 	}
-	for headerKey, headerValue := range headers {
-		req.Header.Set(headerKey, headerValue)
-	}
-	res, err = http.DefaultClient.Do(req)
+
+	res, err := app.FetchURL(r.Context(), c.App.EgressClient(), url, headers)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(err.Error()))
+		c.Err = err
 		return
 	}
-	_, err = io.Copy(&body, res.Body)
-	if err != nil {
+	defer res.Body.Close()
+
+	if _, copyErr := io.Copy(&body, res.Body); copyErr != nil {
+		c.Err = model.NewCustomCodeError(errRedirectPlaybackReadID, "unable to read url response", http.StatusBadGateway)
 		return
 	}
 	if !mimex.IsAudio(body.Bytes()) {
-		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte("file is not audio"))
+		c.Err = model.NewBadRequestError(errRedirectPlaybackNotAudioID, "file is not audio")
 		return
 	}
 	w.WriteHeader(http.StatusOK)
 	w.Write(body.Bytes())
-	return
 }

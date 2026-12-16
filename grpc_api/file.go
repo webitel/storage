@@ -11,6 +11,7 @@ import (
 
 	"github.com/pborman/uuid"
 
+	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
 	"github.com/webitel/wlog"
 
 	"github.com/webitel/storage/app"
@@ -24,12 +25,12 @@ var ErrCancel = errors.New("cancel")
 
 type file struct {
 	ctrl       *controller.Controller
-	curl       *http.Client
+	curl       *httpclient.Client
 	publicHost string
 	storage.UnsafeFileServiceServer
 }
 
-func NewFileApi(client *http.Client, ph string, api *controller.Controller) *file {
+func NewFileAPI(client *httpclient.Client, ph string, api *controller.Controller) *file {
 	return &file{
 		ctrl:       api,
 		curl:       client,
@@ -367,9 +368,9 @@ func (api *file) UploadFileUrl(ctx context.Context, in *storage.UploadFileUrlReq
 		in.Name = "unknown"
 	}
 
-	res, httpErr := api.curl.Get(in.GetUrl())
-	if httpErr != nil {
-		return nil, httpErr
+	res, err := app.FetchURL(ctx, api.curl, in.GetUrl(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	defer res.Body.Close()
