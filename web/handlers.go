@@ -35,6 +35,9 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set(model.HEADER_REQUEST_ID, c.RequestId)
 	w.Header().Set("Content-Type", "application/json")
+	// the browser must not guess a type other than the one sent, e.g. run an
+	// upload declared as image/png that holds html
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Method == "GET" {
 		w.Header().Set("Expires", "0")
 	}
