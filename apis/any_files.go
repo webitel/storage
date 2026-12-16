@@ -91,7 +91,7 @@ func streamAnyFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Type", file.MimeType)
+	setFileHeaders(w.Header(), file.MimeType, file.GetViewName(), false)
 
 	w.WriteHeader(code)
 	io.CopyN(w, reader, sendSize)
@@ -214,7 +214,7 @@ func streamAnyFileByQuery(c *Context, w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Type", file.MimeType)
+	setFileHeaders(w.Header(), file.MimeType, file.GetViewName(), false)
 
 	w.WriteHeader(code)
 	io.CopyN(w, reader, sendSize)
@@ -386,8 +386,7 @@ func writeFileBody(c *Context, w http.ResponseWriter, r *http.Request, file util
 	}
 
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment;  filename=\"%s\"", model.EncodeURIComponent(name)))
-	w.Header().Set("Content-Type", file.GetMimeType())
+	setFileHeaders(w.Header(), file.GetMimeType(), name, true)
 
 	if part == nil {
 		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
