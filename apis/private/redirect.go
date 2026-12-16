@@ -11,7 +11,11 @@ import (
 	"github.com/webitel/storage/utils/mimex"
 )
 
-const errRedirectPlaybackNotAudioId = "api.redirect.playback.not_audio"
+const (
+	errRedirectPlaybackMethodID   = "api.redirect.playback.method"
+	errRedirectPlaybackReadID     = "api.redirect.playback.read"
+	errRedirectPlaybackNotAudioID = "api.redirect.playback.not_audio"
+)
 
 func (api *API) InitRedirect() {
 	api.Routes.Redirect.Handle("/playback", api.ApiHandler(redirectPlayback)).Methods("GET").Name(string(sysurl.RouteRedirectPlayback))
@@ -46,7 +50,7 @@ func redirectPlayback(c *Context, w http.ResponseWriter, r *http.Request) {
 	switch method {
 	case http.MethodGet, "":
 	default:
-		w.WriteHeader(http.StatusBadRequest)
+		c.Err = model.NewBadRequestError(errRedirectPlaybackMethodID, "method must be GET")
 		return
 	}
 
@@ -58,11 +62,11 @@ func redirectPlayback(c *Context, w http.ResponseWriter, r *http.Request) {
 	defer res.Body.Close()
 
 	if _, copyErr := io.Copy(&body, res.Body); copyErr != nil {
-		c.Err = res.BodyErr()
+		c.Err = model.NewCustomCodeError(errRedirectPlaybackReadID, "unable to read url response", http.StatusBadGateway)
 		return
 	}
 	if !mimex.IsAudio(body.Bytes()) {
-		c.Err = model.NewBadRequestError(errRedirectPlaybackNotAudioId, "file is not audio")
+		c.Err = model.NewBadRequestError(errRedirectPlaybackNotAudioID, "file is not audio")
 		return
 	}
 	w.WriteHeader(http.StatusOK)

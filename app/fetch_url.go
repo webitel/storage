@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 
@@ -16,92 +17,87 @@ import (
 )
 
 const (
-	ErrFetchURLInvalidId = "app.fetch_url.url.invalid"
-	ErrFetchURLDeniedId  = "app.fetch_url.url.denied"
-	ErrFetchURLStatusId  = "app.fetch_url.response.status"
-	ErrFetchURLFailedId  = "app.fetch_url.request.failed"
+	errFetchURLInvalidID = "app.fetch_url.url.invalid"
+	errFetchURLDeniedID  = "app.fetch_url.url.denied"
+	errFetchURLStatusID  = "app.fetch_url.response.status"
+	errFetchURLFailedID  = "app.fetch_url.request.failed"
 )
 
-// FetchedURL is a 2xx response to FetchURL.
-type FetchedURL struct {
-	*http.Response
-	body *fetchedBody
-}
+var errFetchURLBody = errors.New("unable to read url response")
 
-// BodyErr returns the error the body failed with while it was read, nil if
-// there was none.
-func (f *FetchedURL) BodyErr() model.AppError {
-	if f.body.err == nil {
-		return nil
-	}
-
-	return fetchURLError(f.body.err)
-}
-
-type fetchedBody struct {
-	io.ReadCloser
-	host string
-	err  error
-}
-
-func (b *fetchedBody) Read(p []byte) (int, error) {
-	n, err := b.ReadCloser.Read(p)
-	if err != nil && err != io.EOF && b.err == nil {
-		b.err = err
-		logFetchURLError(b.host, err)
-	}
-
-	return n, err
-}
-
-// FetchURL gets rawURL, an address set by a tenant or its client. The caller
-// gets an error without the connection details; they are logged.
-func FetchURL(ctx context.Context, client *httpclient.Client, rawURL string, header http.Header) (*FetchedURL, model.AppError) {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, model.NewBadRequestError(ErrFetchURLInvalidId, "url must be an absolute http or https address")
-	}
-
+// FetchURL gets rawURL, an address set by a tenant or its client. An error
+// of the request or of a read of the response body reaches the caller without
+// the connection details, they are logged.
+func FetchURL(ctx context.Context, client *httpclient.Client, rawURL string, header http.Header) (*http.Response, model.AppError) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, model.NewBadRequestError(ErrFetchURLInvalidId, "url must be an absolute http or https address")
+	if err != nil || req.URL.Host == "" || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+		return nil, model.NewBadRequestError(errFetchURLInvalidID, "url must be an absolute http or https address")
 	}
 
-	for name, values := range header {
-		req.Header[name] = values
-	}
+	maps.Copy(req.Header, header)
+
+	host := req.URL.Host
 
 	res, err := client.Do(req)
 	if err != nil {
-		logFetchURLError(u.Host, err)
+		logFetchURLError(host, err)
 
-		return nil, fetchURLError(err)
+		if errors.Is(err, egress.ErrDenied) {
+			return nil, model.NewBadRequestError(errFetchURLDeniedID, "url address is not allowed")
+		}
+
+		return nil, model.NewCustomCodeError(errFetchURLFailedID, "unable to fetch url", http.StatusBadGateway)
 	}
 
 	if res.StatusCode < http.StatusOK || res.StatusCode >= http.StatusMultipleChoices {
 		_ = res.Body.Close()
 
-		return nil, model.NewBadRequestError(ErrFetchURLStatusId, fmt.Sprintf("url responded with status %d", res.StatusCode))
+		return nil, fetchURLStatusError(res.StatusCode)
 	}
 
-	body := &fetchedBody{ReadCloser: res.Body, host: u.Host}
-	res.Body = body
+	res.Body = &fetchedBody{ReadCloser: res.Body, host: host}
 
-	return &FetchedURL{Response: res, body: body}, nil
+	return res, nil
 }
 
-func fetchURLError(err error) model.AppError {
-	switch {
-	case errors.Is(err, egress.ErrDenied):
-		return model.NewBadRequestError(ErrFetchURLDeniedId, "url address is not allowed")
-	default:
-		return model.NewCustomCodeError(ErrFetchURLFailedId, "unable to fetch url", http.StatusBadGateway)
+func fetchURLStatusError(status int) model.AppError {
+	detail := fmt.Sprintf("url responded with status %d", status)
+	if status >= http.StatusInternalServerError {
+		return model.NewCustomCodeError(errFetchURLStatusID, detail, http.StatusBadGateway)
 	}
+
+	return model.NewBadRequestError(errFetchURLStatusID, detail)
+}
+
+type fetchedBody struct {
+	io.ReadCloser
+
+	host   string
+	failed bool
+}
+
+func (b *fetchedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || err == io.EOF {
+		return n, err
+	}
+
+	if !b.failed {
+		b.failed = true
+
+		logFetchURLError(b.host, err)
+	}
+
+	return n, errFetchURLBody
 }
 
 // The path of a messenger file link can carry a bot token, so only the host
 // and the cause are logged.
 func logFetchURLError(host string, err error) {
+	if errors.Is(err, context.Canceled) {
+		return
+	}
+
 	if urlErr, ok := errors.AsType[*url.Error](err); ok {
 		err = urlErr.Err
 	}

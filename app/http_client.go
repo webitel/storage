@@ -5,6 +5,7 @@ import (
 
 	"github.com/webitel/webitel-go-kit/infra/transport/egress"
 	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
+	"github.com/webitel/webitel-go-kit/pkg/logging"
 
 	"github.com/webitel/storage/model"
 )
@@ -15,7 +16,14 @@ func (app *App) initHTTPClients(config *model.Config) error {
 	proxy := httpclient.FromEnvironment()
 	proxy.File = config.ProxyConfigFile
 
-	if err := httpclient.HookDefaultTransport(proxy, nil); err != nil {
+	// logging.New writes to the OpenTelemetry provider only, without it the
+	// records of the clients would be dropped.
+	log := logging.New()
+	if !config.Log.Otel {
+		log = logging.Bootstrap()
+	}
+
+	if err := httpclient.HookDefaultTransport(proxy, log); err != nil {
 		return err
 	}
 
@@ -26,19 +34,20 @@ func (app *App) initHTTPClients(config *model.Config) error {
 
 	policy := egress.Policy{Allow: allow}
 
-	app.egressClient, err = newEgressClient(policy, proxy)
+	app.egressClient, err = newEgressClient(policy, proxy, log)
 	if err != nil {
 		return err
 	}
 
 	app.uploadFileClient = app.egressClient
+
 	if config.ProxyUploadUrl == "" {
 		return nil
 	}
 
 	uploadProxy := httpclient.ProxyConfig{HTTPProxy: config.ProxyUploadUrl, HTTPSProxy: config.ProxyUploadUrl}
 
-	app.uploadFileClient, err = newEgressClient(policy, uploadProxy)
+	app.uploadFileClient, err = newEgressClient(policy, uploadProxy, log)
 	if err != nil {
 		return fmt.Errorf("proxy_upload: %w", err)
 	}
@@ -46,12 +55,13 @@ func (app *App) initHTTPClients(config *model.Config) error {
 	return nil
 }
 
-// The size of a response is not limited here: the file policy of the domain
-// limits an upload.
-func newEgressClient(policy egress.Policy, proxy httpclient.ProxyConfig) (*httpclient.Client, error) {
+func newEgressClient(policy egress.Policy, proxy httpclient.ProxyConfig, log *logging.Logger) (*httpclient.Client, error) {
 	return httpclient.New(httpclient.Config{},
 		httpclient.WithEgressPolicy(policy),
 		httpclient.WithProxy(proxy),
+		httpclient.WithLogger(log),
+		// An upload is limited by the file policy of the domain, a playback
+		// response is not limited.
 		httpclient.WithMaxResponseBytes(0),
 	)
 }

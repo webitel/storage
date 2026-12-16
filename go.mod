@@ -32,6 +32,7 @@ require (
 	github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq v0.2.0
 	github.com/webitel/webitel-go-kit/infra/transport v0.2.0
 	github.com/webitel/webitel-go-kit/pkg/hostaddr v0.1.0
+	github.com/webitel/webitel-go-kit/pkg/logging v0.1.1
 	github.com/webitel/webitel-go-kit/pkg/presign v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/watcher v0.1.1-0.20260722105243-203af541f8ab
 	github.com/webitel/wlog v0.0.0-20260929140055-f81a38037840
@@ -105,7 +106,6 @@ require (
 	github.com/stretchr/objx v0.5.2 // indirect
 	github.com/webitel/crypto/cryptobox v0.3.1 // indirect
 	github.com/webitel/crypto/env v0.2.0 // indirect
-	github.com/webitel/webitel-go-kit/pkg/logging v0.1.1 // indirect
 	github.com/ziutek/mymysql v1.5.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0 // indirect
