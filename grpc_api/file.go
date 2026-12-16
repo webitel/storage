@@ -30,7 +30,7 @@ type file struct {
 	storage.UnsafeFileServiceServer
 }
 
-func NewFileApi(client *httpclient.Client, ph string, api *controller.Controller) *file {
+func NewFileAPI(client *httpclient.Client, ph string, api *controller.Controller) *file {
 	return &file{
 		ctrl:       api,
 		curl:       client,
@@ -388,22 +388,14 @@ func (api *file) UploadFileUrl(ctx context.Context, in *storage.UploadFileUrlReq
 		fileRequest.Uuid = model.NewId() // bad request ?
 	}
 
-	body, mimeType, mimeErr := mimex.ResolveURLUploadMIME(res.Response, in.GetMime())
+	body, mimeType, mimeErr := mimex.ResolveURLUploadMIME(res, in.GetMime())
 	if mimeErr != nil {
-		if err = res.BodyErr(); err != nil {
-			return nil, err
-		}
-
 		return nil, model.NewInternalError("grpc_api.file.upload_file_url.mime", mimeErr.Error())
 	}
 
 	fileRequest.MimeType = mimeType
 
 	if err = api.ctrl.UploadFileStream(body, &fileRequest); err != nil {
-		if fetchErr := res.BodyErr(); fetchErr != nil {
-			return nil, fetchErr
-		}
-
 		return nil, err
 	}
 
