@@ -2,7 +2,6 @@ package apis
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -130,7 +129,7 @@ func streamFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Type", file.MimeType)
+	setFileHeaders(w.Header(), file.MimeType, file.GetViewName(), false)
 
 	w.WriteHeader(code)
 	io.CopyN(w, reader, sendSize)
@@ -197,8 +196,7 @@ func downloadFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		name = c.Params.Name
 	}
 
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment;  filename=\"%s\"", model.EncodeURIComponent(name)))
-	w.Header().Set("Content-Type", file.MimeType)
+	setFileHeaders(w.Header(), file.MimeType, name, true)
 	w.Header().Set("Content-Length", strconv.FormatInt(sendSize, 10))
 
 	w.WriteHeader(code)

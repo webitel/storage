@@ -1,7 +1,6 @@
 package apis
 
 import (
-	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -76,7 +75,7 @@ func streamMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Accept-Ranges", "bytes")
-	w.Header().Set("Content-Type", file.MimeType)
+	setFileHeaders(w.Header(), file.MimeType, file.Name, false)
 
 	w.WriteHeader(code)
 	io.CopyN(w, reader, sendSize)
@@ -119,8 +118,7 @@ func downloadMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment;  filename=\"%s\"", model.EncodeURIComponent(file.Name)))
-	w.Header().Set("Content-Type", file.MimeType)
+	setFileHeaders(w.Header(), file.MimeType, file.Name, true)
 	w.Header().Set("Content-Length", strconv.FormatInt(sendSize, 10))
 
 	w.WriteHeader(code)
