@@ -138,9 +138,6 @@ where u.id = :UserId and u.dc = :DomainId`, map[string]any{
 	return &owner, nil
 }
 
-// personalGreetingNameAttempts bounds name suffixes tried for greetings recorded in the same second.
-const personalGreetingNameAttempts = 10
-
 // CreatePersonalGreeting inserts a personal greeting of an agent within the limit, adding a name suffix on collision.
 func (s SqlMediaFileStore) CreatePersonalGreeting(ctx context.Context, file *model.MediaFile) (*model.MediaFile, model.AppError) {
 	tx, err := s.GetMaster().Begin()
@@ -185,7 +182,8 @@ where domain_id = :DomainId and created_by = :UserId and source = :Source`, para
 
 	var res model.MediaFile
 
-	for i := 1; i <= personalGreetingNameAttempts; i++ {
+	// own greetings of the same second take at most the limit of names
+	for i := 1; i <= model.MaxPersonalGreetings; i++ {
 		params["Name"] = file.Name
 		if i > 1 {
 			params["Name"] = fmt.Sprintf("%s_%d", file.Name, i)
