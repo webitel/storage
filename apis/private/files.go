@@ -164,7 +164,7 @@ func putAiSpeech(c *Context, w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		err := writeAiSpeech(mwriter, q, id+".mp3", r.Body)
-		writer.CloseWithError(err)
+		_ = writer.CloseWithError(err)
 
 		errchan <- err
 	}()
@@ -175,15 +175,15 @@ func putAiSpeech(c *Context, w http.ResponseWriter, r *http.Request) {
 	resp, err := app.PostURL(ctx, c.App.EgressClient(), q.Get("url"), contentType, body)
 	if err != nil {
 		// A request refused before it was sent leaves the writer blocked on the pipe.
-		body.Close()
+		_ = body.Close()
 	}
 
 	merr := <-errchan
-	body.Close()
+	_ = body.Close()
 
 	if err != nil || merr != nil {
 		if resp != nil {
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 
 		wlog.Error(fmt.Sprintf("http error: %v / %v", err, merr))
