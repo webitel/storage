@@ -1,16 +1,21 @@
 package private
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/webitel/storage/model"
-	"github.com/webitel/wlog"
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/webitel/wlog"
+
+	"github.com/webitel/storage/app"
+	"github.com/webitel/storage/model"
 )
 
 func (api *API) InitFile() {
@@ -119,6 +124,26 @@ func getAiSpeech(c *Context, w http.ResponseWriter, r *http.Request) {
 
 }
 
+func writeAiSpeech(w *multipart.Writer, q url.Values, fileName string, file io.Reader) error {
+	for _, name := range []string{"addresses", "context", "chat_history"} {
+		value, _ := base64.URLEncoding.DecodeString(q.Get(name))
+		if err := w.WriteField(name, base64.StdEncoding.EncodeToString(value)); err != nil {
+			return err
+		}
+	}
+
+	part, err := w.CreateFormFile("file", fileName)
+	if err != nil {
+		return err
+	}
+
+	if _, err = io.Copy(part, file); err != nil {
+		return fmt.Errorf("copy %s: %w", fileName, err)
+	}
+
+	return w.Close()
+}
+
 func putAiSpeech(c *Context, w http.ResponseWriter, r *http.Request) {
 	c.RequireId()
 
@@ -130,70 +155,42 @@ func putAiSpeech(c *Context, w http.ResponseWriter, r *http.Request) {
 	defer wlog.Debug(fmt.Sprintf("stop record %s", id))
 
 	q := r.URL.Query()
-	addresses, _ := base64.URLEncoding.DecodeString(q.Get("addresses"))
-	context, _ := base64.URLEncoding.DecodeString(q.Get("context"))
-	chatHistory, _ := base64.URLEncoding.DecodeString(q.Get("chat_history"))
-	url := q.Get("url")
 
 	body, writer := io.Pipe()
-
-	req, err := http.NewRequest(http.MethodPost, url, body)
-
-	if err != nil {
-		wlog.Error(err.Error())
-		return
-	}
-
 	mwriter := multipart.NewWriter(writer)
-	req.Header.Add("Content-Type", mwriter.FormDataContentType())
+	contentType := mwriter.FormDataContentType()
 
-	errchan := make(chan error)
+	errchan := make(chan error, 1)
 
 	go func() {
-		defer close(errchan)
-		defer writer.Close()
-		defer mwriter.Close()
+		err := writeAiSpeech(mwriter, q, id+".mp3", r.Body)
+		writer.CloseWithError(err)
 
-		a, err := mwriter.CreateFormField("addresses")
-		a.Write([]byte(base64.StdEncoding.EncodeToString(addresses)))
-		a, err = mwriter.CreateFormField("context")
-		a.Write([]byte(base64.StdEncoding.EncodeToString(context)))
-		a, err = mwriter.CreateFormField("chat_history")
-		a.Write([]byte(base64.StdEncoding.EncodeToString(chatHistory)))
-
-		w, err := mwriter.CreateFormFile("file", id+".mp3")
-		if err != nil {
-			errchan <- err
-			return
-		}
-
-		if written, err := io.Copy(w, r.Body); err != nil {
-			errchan <- fmt.Errorf("error copying %s (%d bytes written): %v", id, written, err)
-			return
-		}
-
-		if err := mwriter.Close(); err != nil {
-			errchan <- err
-			return
-		}
+		errchan <- err
 	}()
 
-	resp, err := http.DefaultClient.Do(req)
+	// getAiSpeech reads the response after this request has ended.
+	ctx := context.WithoutCancel(r.Context())
+
+	resp, err := app.PostURL(ctx, c.App.EgressClient(), q.Get("url"), contentType, body)
+	if err != nil {
+		// A request refused before it was sent leaves the writer blocked on the pipe.
+		body.Close()
+	}
+
 	merr := <-errchan
 	body.Close()
 
 	if err != nil || merr != nil {
+		if resp != nil {
+			resp.Body.Close()
+		}
+
 		wlog.Error(fmt.Sprintf("http error: %v / %v", err, merr))
 		return
 	}
 
-	if resp.StatusCode != http.StatusOK {
-		v, _ := io.ReadAll(resp.Body)
-		wlog.Error(string(v))
-		resp.Body.Close()
-	} else {
-		StoreSafeAi(id, resp, time.Second*2)
-	}
+	StoreSafeAi(id, resp, time.Second*2)
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("{\"status\": \"+OK\"}"))
 }
