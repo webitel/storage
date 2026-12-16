@@ -29,7 +29,16 @@ var errFetchURLBody = errors.New("unable to read url response")
 // of the request or of a read of the response body reaches the caller without
 // the connection details, they are logged.
 func FetchURL(ctx context.Context, client *httpclient.Client, rawURL string, header http.Header) (*http.Response, model.AppError) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	return requestURL(ctx, client, http.MethodGet, rawURL, header, nil)
+}
+
+// PostURL posts body to rawURL the way FetchURL gets it.
+func PostURL(ctx context.Context, client *httpclient.Client, rawURL, contentType string, body io.Reader) (*http.Response, model.AppError) {
+	return requestURL(ctx, client, http.MethodPost, rawURL, http.Header{"Content-Type": {contentType}}, body)
+}
+
+func requestURL(ctx context.Context, client *httpclient.Client, method, rawURL string, header http.Header, body io.Reader) (*http.Response, model.AppError) {
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, body)
 	if err != nil || req.URL.Host == "" || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
 		return nil, model.NewBadRequestError(errFetchURLInvalidID, "url must be an absolute http or https address")
 	}

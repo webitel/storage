@@ -46,6 +46,10 @@ func testFetchServer(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/file", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "content "+r.Header.Get("X-Key"))
 	})
+	mux.HandleFunc("/post", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_, _ = io.WriteString(w, r.Method+" "+r.Header.Get("Content-Type")+" "+string(body))
+	})
 	mux.HandleFunc("/missing", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "internal page", http.StatusNotFound)
 	})
@@ -177,6 +181,41 @@ func TestFetchURLAllowedAddress(t *testing.T) {
 
 	if want := "content value"; string(got) != want {
 		t.Fatalf("body = %q; want %q", got, want)
+	}
+}
+
+func TestPostURL(t *testing.T) {
+	srv := testFetchServer(t)
+	client := testEgressClient(t, httpclient.ProxyConfig{}, srv.Listener.Addr().String())
+
+	res, err := PostURL(t.Context(), client, srv.URL+"/post", "text/plain", strings.NewReader("data"))
+	if err != nil {
+		t.Fatalf("PostURL() error = %v", err)
+	}
+	defer res.Body.Close()
+
+	got, readErr := io.ReadAll(res.Body)
+	if readErr != nil {
+		t.Fatalf("read body: %v", readErr)
+	}
+
+	if want := "POST text/plain data"; string(got) != want {
+		t.Fatalf("body = %q; want %q", got, want)
+	}
+}
+
+func TestPostURLRefusesAddress(t *testing.T) {
+	srv := testFetchServer(t)
+
+	res, err := PostURL(t.Context(), testEgressClient(t, httpclient.ProxyConfig{}), srv.URL+"/post", "text/plain", strings.NewReader("data"))
+	if err == nil {
+		_ = res.Body.Close()
+
+		t.Fatalf("PostURL() error = nil; want %s", errFetchURLDeniedID)
+	}
+
+	if got := err.GetId(); got != errFetchURLDeniedID {
+		t.Fatalf("PostURL() error id = %s; want %s", got, errFetchURLDeniedID)
 	}
 }
 
