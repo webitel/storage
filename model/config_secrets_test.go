@@ -1,6 +1,8 @@
 package model
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -70,18 +72,26 @@ func TestLoadSecretFilesUnset(t *testing.T) {
 }
 
 func TestLoadSecretFilesErrors(t *testing.T) {
-	cases := map[string]string{
-		"missing file": filepath.Join(t.TempDir(), "nope"),
-		"empty file":   writeSecret(t, " \n"),
+	cases := map[string]struct {
+		path    string
+		wantErr error
+	}{
+		"missing file": {filepath.Join(t.TempDir(), "nope"), fs.ErrNotExist},
+		"empty file":   {writeSecret(t, " \n"), nil},
 	}
 
-	for name, path := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			var cfg Config
-			env := map[string]string{"MESSAGE_BROKER_URL_FILE": path}
+			env := map[string]string{"MESSAGE_BROKER_URL_FILE": tc.path}
 
-			if err := cfg.LoadSecretFiles(func(k string) string { return env[k] }); err == nil {
-				t.Error("want error")
+			err := cfg.LoadSecretFiles(func(k string) string { return env[k] })
+			if err == nil {
+				t.Fatal("want error")
+			}
+
+			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
+				t.Errorf("err = %v, want %v", err, tc.wantErr)
 			}
 		})
 	}

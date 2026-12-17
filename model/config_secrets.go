@@ -40,10 +40,10 @@ func (c *Config) LoadSecretFiles(getenv func(string) string) error {
 			continue
 		}
 
+		// #nosec G304 -- the operator sets the path, reading it is the point
 		data, err := os.ReadFile(path)
 		if err != nil {
-			// the path only, the error text could quote file content
-			return fmt.Errorf("%s: read secret file %q failed", name, path)
+			return fmt.Errorf("%s: read secret file: %w", name, err)
 		}
 
 		value := strings.TrimSpace(string(data))
