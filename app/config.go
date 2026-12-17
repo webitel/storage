@@ -2,6 +2,8 @@ package app
 
 import (
 	"encoding/json"
+	"os"
+
 	"github.com/BoRuDar/configuration/v4"
 	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/tts"
@@ -21,6 +23,10 @@ func loadConfig(fileName string) (*model.Config, model.AppError) {
 
 	if err := configurator.InitValues(); err != nil {
 		//return nil, err
+	}
+
+	if err := config.LoadSecretFiles(os.Getenv); err != nil {
+		return nil, model.NewInternalError("app.config.load_secret_files.app_error", err.Error())
 	}
 
 	maxUploadSizeInByte, err := utils.FromHumanSize(config.MediaFileStoreSettings.MaxUploadFileSizeString)
