@@ -14,6 +14,16 @@ CacheDirectory=webitel-storage
 EnvironmentFile=/etc/default/webitel-storage
 EnvironmentFile=-/etc/default/webitel-otel
 EnvironmentFile=-/etc/default/webitel
+
+# Secrets as files instead of variables: they stay out of /proc/<pid>/environ
+# and out of ffmpeg's environment. The source is root-only (0600); systemd
+# copies it into %d (/run/credentials/webitel-storage.service), readable by
+# this service alone. Drop the plain variable from /etc/default/webitel-storage.
+# Also SQL_DATA_SOURCE_REPLICAS_FILE (one per line) and FILE_STORE_PROPS_FILE.
+#LoadCredential=message_broker_url:/etc/webitel/storage/message_broker_url
+#Environment=MESSAGE_BROKER_URL_FILE=%d/message_broker_url
+#LoadCredential=data_source:/etc/webitel/storage/data_source
+#Environment=DATA_SOURCE_FILE=%d/data_source
 ExecStart=/usr/local/bin/webitel-storage
 
 Restart=on-failure
