@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/webitel/storage/model"
+	"github.com/webitel/storage/utils"
 
 	"cloud.google.com/go/storage"
 
@@ -62,6 +63,7 @@ func (g *Stt) Transcript(ctx context.Context, id int64, fileUri, locale string) 
 		"-acodec", "pcm_s16le",
 		"pipe:1", // output to stdout
 	)
+	cmd.Env = utils.ChildEnv()
 
 	stdout, err = cmd.StdoutPipe()
 	if err != nil {

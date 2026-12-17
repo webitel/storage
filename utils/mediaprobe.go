@@ -44,6 +44,10 @@ func NewMediaProbe() (*MediaProbe, error) {
 }
 
 func startMediaProbe(cmd *exec.Cmd, timeout time.Duration) (*MediaProbe, error) {
+	if cmd.Env == nil {
+		cmd.Env = ChildEnv()
+	}
+
 	p := &MediaProbe{
 		cmd:     cmd,
 		queue:   make(chan []byte, mediaProbeQueue),
@@ -137,6 +141,7 @@ func ProbeDurationFromFile(path string) (time.Duration, error) {
 		"-of", "default=noprint_wrappers=1:nokey=1",
 		path,
 	)
+	cmd.Env = ChildEnv()
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
