@@ -41,6 +41,7 @@ func NewThumbnail(mime string, scale string) (*Thumbnail, error) {
 	}
 
 	cmd := exec.Command("ffmpeg", cmdArgs...)
+	cmd.Env = ChildEnv()
 	//cmd.Stderr = os.Stderr // bind log stream to stderr
 
 	stdin, _ := cmd.StdinPipe()   // Open stdin pipe
@@ -152,6 +153,7 @@ func VideoThumbnailFromFile(path, scale string) ([]byte, string, error) {
 		"-vf", scale,
 		"pipe:1",
 	)
+	cmd.Env = ChildEnv()
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
