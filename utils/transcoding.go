@@ -41,6 +41,7 @@ func NewTranscoding(src io.ReadCloser, writer io.Writer) (*Transcoding, error) {
 	cmdArgs := mp4
 
 	cmd := exec.Command("ffmpeg", cmdArgs...)
+	cmd.Env = ChildEnv()
 	cmd.Stderr = os.Stderr // bind log stream to stderr
 
 	cmd.Stdin = src
