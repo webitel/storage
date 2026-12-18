@@ -1,25 +1,41 @@
 package tts
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/webitel/storage/model"
 )
 
 const (
 	ttsWebitelResource = "/synthesize/audio"
 )
 
-var (
-	wbtTTSEndpoint = "https://f500-176-39-35-14.ngrok-free.app"
-)
+var wbtTTSEndpoint *url.URL
 
-func SetWbtTTSEndpoint(endpoint string) {
-	wbtTTSEndpoint = endpoint
+func SetWbtTTSEndpoint(endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return err
+	}
+
+	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("webitel tts endpoint %q: absolute http(s) url required", endpoint)
+	}
+
+	wbtTTSEndpoint = u
+
+	return nil
 }
 
 func Webitel(req TTSParams) (io.ReadCloser, *string, *int, error) {
+	if wbtTTSEndpoint == nil {
+		return nil, nil, nil, model.NewCustomCodeError("tts.webitel.not_configured", "Webitel TTS endpoint is not configured", http.StatusServiceUnavailable)
+	}
+
 	req.Text = strings.TrimSpace(req.Text)
 	l := len(req.Text)
 
@@ -31,7 +47,7 @@ func Webitel(req TTSParams) (io.ReadCloser, *string, *int, error) {
 	data.Set("text", req.Text)
 	data.Set("speaker_id", "0")
 
-	u, _ := url.ParseRequestURI(wbtTTSEndpoint)
+	u := *wbtTTSEndpoint
 	u.Path = ttsWebitelResource
 	urlStr := u.String()
 
