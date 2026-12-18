@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/webitel/storage/gen/storage"
 	"github.com/webitel/storage/model"
 )
 
@@ -129,6 +130,29 @@ func saveMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 
 	defer r.Body.Close()
 
+	source := storage.MediaFileSource_UnknownSource
+
+	if v := r.URL.Query().Get("source"); v != "" {
+		s, ok := storage.MediaFileSource_value[v]
+		if !ok {
+			c.SetInvalidUrlParam("source")
+
+			return
+		}
+
+		source = storage.MediaFileSource(s)
+	}
+
+	create := func(src io.ReadCloser, file *model.MediaFile) (*model.MediaFile, model.AppError) {
+		if source == storage.MediaFileSource_PersonalGreetingSource {
+			return c.Ctrl.CreatePersonalGreeting(r.Context(), &c.Session, src, file)
+		}
+
+		file.Source = source
+
+		return c.Ctrl.CreateMediaFile(&c.Session, src, file)
+	}
+
 	files := make([]*model.MediaFile, 0)
 
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -154,11 +178,16 @@ func saveMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 			file.Name = part.FileName()
 			file.MimeType = part.Header.Get("Content-Type")
 
-			if file, c.Err = c.Ctrl.CreateMediaFile(&c.Session, part, file); c.Err != nil {
+			if file, c.Err = create(part, file); c.Err != nil {
 				break
 			}
 			files = append(files, file)
 			part.Close()
+
+			// a personal greeting is a single recording
+			if source == storage.MediaFileSource_PersonalGreetingSource {
+				break
+			}
 		}
 	} else {
 		file := &model.MediaFile{}
@@ -166,7 +195,7 @@ func saveMediaFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		file.Name = r.URL.Query().Get("name")
 		file.MimeType = r.Header.Get("Content-Type")
 
-		if file, c.Err = c.Ctrl.CreateMediaFile(&c.Session, r.Body, file); c.Err == nil {
+		if file, c.Err = create(r.Body, file); c.Err == nil {
 			files = append(files, file)
 		}
 	}
