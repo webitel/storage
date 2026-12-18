@@ -1,25 +1,16 @@
 package apis
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/webitel/engine/pkg/wbt/auth_manager"
+	"github.com/webitel/storage/controller"
 	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/utils"
 	"github.com/webitel/storage/web"
 )
-
-const (
-	SysNamePeriodToPlaybackRecord = "period_to_playback_records"
-)
-
-var errNoPermissionRecordFile = model.NewForbiddenError("call.recordings.access.forbidden", "Not allow")
-var errNoDownloadRecordFile = model.NewForbiddenError("call.recordings.download.forbidden", "Not allow")
 
 func (api *API) InitCallRecordingsFiles() {
 	api.PublicRoutes.CallRecordingsFiles.Handle("/{id}/stream", api.ApiSessionRequired(streamRecordFile)).Methods("GET")
@@ -33,7 +24,7 @@ func streamRecordFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isAccessible {
-		c.Err = errNoPermissionRecordFile
+		c.Err = controller.ErrNoPermissionRecordFile
 		return
 	}
 	streamFile(c, w, r)
@@ -47,7 +38,7 @@ func downloadRecordFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isAccessible {
-		c.Err = errNoPermissionRecordFile
+		c.Err = controller.ErrNoPermissionRecordFile
 		return
 	}
 	downloadFile(c, w, r)
@@ -88,18 +79,14 @@ func streamFile(c *Context, w http.ResponseWriter, r *http.Request) {
 
 	// TODO DEV-4661
 	if file.Channel != nil && *file.Channel == model.UploadFileChannelCall {
-		if !allowTimeLimited(r.Context(), c, file.CreatedAt) {
-			c.Err = errNoPermissionRecordFile
+		if !c.Ctrl.AllowPlayback(r.Context(), &c.Session, file.CreatedAt) {
+			c.Err = controller.ErrNoPermissionRecordFile
 			return
 		}
 	}
 
-	if file.Channel != nil && *file.Channel == model.UploadFileChannelScreenRecording {
-		if permission := c.Session.GetPermission(model.PermissionScreenRecordings); !permission.CanRead() {
-			c.Err = c.App.MakePermissionError(&c.Session, permission, auth_manager.PERMISSION_ACCESS_READ)
-
-			return
-		}
+	if c.Err = c.Ctrl.CheckScreenRecordingRead(&c.Session, file); c.Err != nil {
+		return
 	}
 
 	if file.Thumbnail != nil && query.Get("fetch_thumbnail") == "true" {
@@ -177,29 +164,22 @@ func downloadFile(c *Context, w http.ResponseWriter, r *http.Request) {
 
 	// TODO DEV-4661
 	if file.Channel != nil && *file.Channel == model.UploadFileChannelCall {
-		if !allowTimeLimited(r.Context(), c, file.CreatedAt) {
-			c.Err = errNoPermissionRecordFile
+		if !c.Ctrl.AllowPlayback(r.Context(), &c.Session, file.CreatedAt) {
+			c.Err = controller.ErrNoPermissionRecordFile
 			return
 		}
+	}
+
+	if c.Err = c.Ctrl.CheckScreenRecordingRead(&c.Session, file); c.Err != nil {
+		return
 	}
 
 	if file.Thumbnail != nil && query.Get("fetch_thumbnail") == "true" {
 		file.BaseFile = file.Thumbnail.BaseFile
 	}
 
-	if isRecordFile(file) {
-		if !allowTimeLimited(r.Context(), c, file.CreatedAt) {
-			c.Err = errNoPermissionRecordFile
-
-			return
-		}
-
-		if !c.Session.HasAction(model.PermissionDownloadRecordFile) ||
-			!c.Session.GetPermission(model.PERMISSION_SCOPE_RECORD_FILE).CanRead() {
-			c.Err = errNoDownloadRecordFile
-
-			return
-		}
+	if c.Err = c.Ctrl.CheckRecordDownload(r.Context(), &c.Session, file); c.Err != nil {
+		return
 	}
 
 	sendSize := file.Size
@@ -228,42 +208,13 @@ func downloadFile(c *Context, w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, reader)
 }
 
-func allowTimeLimited(ctx context.Context, c *Context, createdAt int64) bool {
-	if c.Session.HasAction(auth_manager.PermissionRecordFile) {
-		return true
-	}
-
-	if c.Session.HasAction(auth_manager.PermissionTimeLimitedRecordFile) {
-		if showFilePeriodDay, _ := c.App.GetCachedSystemSetting(ctx, c.Session.Domain(0), SysNamePeriodToPlaybackRecord); showFilePeriodDay.Int() != nil {
-			t := time.Now().Add(-(time.Hour * 24 * time.Duration(*showFilePeriodDay.Int())))
-			return time.Unix(0, createdAt*int64(time.Millisecond)).After(t)
-		}
-	}
-
-	return false
-}
-
-// isRecordFile reports whether the file is a call or screen recording, i.e. not a screenshot or a PDF.
-func isRecordFile(f *model.File) bool {
-	if f.Channel == nil {
-		return false
-	}
-
-	switch *f.Channel {
-	case model.UploadFileChannelCall, model.UploadFileChannelScreenRecording:
-		return !strings.HasPrefix(f.MimeType, model.ImageMimePrefix) && !strings.HasPrefix(f.MimeType, model.PdfMimePrefix)
-	}
-
-	return false
-}
-
 func checkCallRecordPermission(c *Context, r *http.Request) (bool, model.AppError) {
 	if !c.Session.HasAction(auth_manager.PermissionRecordFile) &&
 		!c.Session.HasAction(auth_manager.PermissionTimeLimitedRecordFile) {
 		session := c.Session
 		permission := session.GetPermission(model.PERMISSION_SCOPE_RECORD_FILE)
 		if !permission.CanRead() {
-			return false, errNoPermissionRecordFile
+			return false, controller.ErrNoPermissionRecordFile
 		}
 		if session.UseRBAC(auth_manager.PERMISSION_ACCESS_READ, permission) {
 			id, err := strconv.Atoi(c.Params.Id)
