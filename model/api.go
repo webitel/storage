@@ -23,4 +23,7 @@ const (
 	AnyFileRouteName = "/any/file"
 )
 
-const PreSignRequireChannelParam = "require_channel"
+const (
+	PreSignRequireChannelParam   = "require_channel"
+	PreSignRequireReferenceParam = "require_reference"
+)

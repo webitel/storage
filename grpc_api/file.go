@@ -200,8 +200,10 @@ func (api *file) GenerateFileLink(ctx context.Context, in *storage.GenerateFileL
 	query := in.GetQuery()
 
 	var checked *model.File
-	if requireChannel := query[model.PreSignRequireChannelParam]; requireChannel != "" {
-		query = cloneQueryWithout(query, model.PreSignRequireChannelParam)
+	requireChannel := query[model.PreSignRequireChannelParam]
+	requireReference := query[model.PreSignRequireReferenceParam]
+	if requireChannel != "" || requireReference != "" {
+		query = cloneQueryWithout(query, model.PreSignRequireChannelParam, model.PreSignRequireReferenceParam)
 
 		if in.GetSource() != "file" {
 			return nil, model.NewForbiddenError("grpc.file.generate_link.channel_forbidden", "file is not available in this channel")
@@ -215,7 +217,7 @@ func (api *file) GenerateFileLink(ctx context.Context, in *storage.GenerateFileL
 			return nil, err
 		}
 
-		if !channelMatches(meta.Channel, requireChannel) {
+		if !fileMatches(meta, requireChannel, requireReference) {
 			return nil, model.NewForbiddenError("grpc.file.generate_link.channel_forbidden", "file is not available in this channel")
 		}
 
@@ -1016,18 +1018,25 @@ func toGrpcFile(src *model.File) *storage.File {
 	return f
 }
 
-func cloneQueryWithout(query map[string]string, key string) map[string]string {
+func cloneQueryWithout(query map[string]string, keys ...string) map[string]string {
 	if query == nil {
 		return nil
 	}
 	out := make(map[string]string, len(query))
 	for k, v := range query {
-		if k == key {
+		if slices.Contains(keys, k) {
 			continue
 		}
 		out[k] = v
 	}
 	return out
+}
+
+func fileMatches(meta model.File, requireChannel, requireReference string) bool {
+	if requireChannel != "" && !channelMatches(meta.Channel, requireChannel) {
+		return false
+	}
+	return requireReference == "" || meta.Uuid == requireReference
 }
 
 func channelMatches(stored *string, required string) bool {
