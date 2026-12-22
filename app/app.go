@@ -22,6 +22,7 @@ import (
 	"github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq"
 	wlogadapter "github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq/pkg/adapter/wlog"
 	"github.com/webitel/webitel-go-kit/infra/transport/httpclient"
+	"github.com/webitel/webitel-go-kit/pkg/logging/redact"
 	"github.com/webitel/webitel-go-kit/pkg/presign"
 	watcherkit "github.com/webitel/webitel-go-kit/pkg/watcher"
 	"github.com/webitel/wlog"
@@ -176,6 +177,8 @@ func New(options ...string) (outApp *App, outErr error) {
 			return nil, err
 		}
 	}
+
+	redact.SetPolicy(redact.Policy{Off: config.Log.Redact != nil && !*config.Log.Redact})
 	app.Log = wlog.NewLogger(logConfig)
 
 	wlog.RedirectStdLog(app.Log)

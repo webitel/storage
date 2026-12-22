@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/lib/pq"
-	sqltrace "log"
 	"os"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/go-gorp/gorp"
 	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/store"
+	"github.com/webitel/webitel-go-kit/pkg/logging/redact"
 	"github.com/webitel/wlog"
 )
 
@@ -152,10 +152,26 @@ func setupConnection(con_type string, dataSource string, settings *model.SqlSett
 	}
 
 	if settings.Trace {
-		dbmap.TraceOn("", sqltrace.New(os.Stdout, "sql-trace:", sqltrace.Lmicroseconds))
+		dbmap.TraceOn("", &sqlLogger{
+			log: wlog.GlobalLogger().With(
+				wlog.Namespace("sql"),
+			),
+		})
 	}
 
 	return dbmap
+}
+
+type sqlLogger struct {
+	log *wlog.Logger
+}
+
+func (l *sqlLogger) Printf(_ string, v ...any) {
+	l.log.Debug("sql query",
+		wlog.String("query", fmt.Sprint(v[1])),
+		wlog.String("parameters", redact.ArgsText(fmt.Sprint(v[2]))),
+		wlog.Any("duration", v[3]),
+	)
 }
 
 func (s *SqlSupplier) initConnection() {

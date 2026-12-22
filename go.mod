@@ -32,10 +32,10 @@ require (
 	github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq v0.2.0
 	github.com/webitel/webitel-go-kit/infra/transport v0.2.0
 	github.com/webitel/webitel-go-kit/pkg/hostaddr v0.1.0
-	github.com/webitel/webitel-go-kit/pkg/logging v0.1.1
+	github.com/webitel/webitel-go-kit/pkg/logging v0.3.0
 	github.com/webitel/webitel-go-kit/pkg/presign v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/watcher v0.1.1-0.20260722105243-203af541f8ab
-	github.com/webitel/wlog v0.0.0-20260929140055-f81a38037840
+	github.com/webitel/wlog v0.0.0-20261222181624-3f8ba866b078
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	golang.org/x/crypto v0.57.0
