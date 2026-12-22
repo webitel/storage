@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"fmt"
 	"io"
 	"os"
 	"reflect"
@@ -72,7 +71,6 @@ func goFrameHandler(ctx C.uintptr_t, samples *C.uint8_t, clen C.int, cchannels C
 	buf := new(bytes.Buffer)
 	binary.Write(buf, binary.LittleEndian, list)
 	tr.Write(buf.Bytes())
-	fmt.Println("W ", len(buf.Bytes()))
 }
 
 func (e *transcoding) Decode(ctx context.Context, path string) {
