@@ -314,8 +314,6 @@ func (c *client) GetFiles(t *Task) ([]*File, error) {
 		return nil, err
 	}
 
-	fmt.Println(string(data))
-
 	var result Files
 	if err = json.Unmarshal(data, &result); err != nil {
 		return nil, err

@@ -1,7 +1,6 @@
 package apis
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 )
@@ -11,10 +10,7 @@ func (api *API) InitJobs() {
 }
 
 func callbackJob(c *Context, w http.ResponseWriter, r *http.Request) {
-	data, _ := io.ReadAll(r.Body)
-	fmt.Println(string(data))
-	fmt.Println(r.Header)
-	fmt.Println(r.URL.Query())
+	_, _ = io.ReadAll(r.Body)
 
 	switch r.Header.Get("X-Microsoftspeechservices-Event") {
 	case "Challenge":
