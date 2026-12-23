@@ -60,7 +60,7 @@ type UploadJobStore interface {
 	Create(job *model.JobUploadFile) (*model.JobUploadFile, model.AppError)
 	//Save(job *model.JobUploadFile) StoreChannel
 	GetAllPageByInstance(limit int, instance string) StoreChannel
-	UpdateWithProfile(limit int, instance string, betweenAttemptSec int64, defStore bool) StoreChannel
+	UpdateWithProfile(limit int, instance string, retryInterval time.Duration, defStore bool) StoreChannel
 	SetStateError(id int, errMsg string) StoreChannel
 	RemoveById(id int64) model.AppError
 }

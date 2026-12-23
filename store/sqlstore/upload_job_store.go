@@ -1,6 +1,8 @@
 package sqlstore
 
 import (
+	"time"
+
 	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/store"
 )
@@ -70,11 +72,11 @@ func (self *SqlUploadJobStore) GetAllPageByInstance(limit int, instance string) 
 	})
 }
 
-func (self *SqlUploadJobStore) UpdateWithProfile(limit int, instance string, betweenAttemptSec int64, defStore bool) store.StoreChannel {
+func (s *SqlUploadJobStore) UpdateWithProfile(limit int, instance string, retryInterval time.Duration, defStore bool) store.StoreChannel {
 	return store.Do(func(result *store.StoreResult) {
 		var jobs []*model.JobUploadFileWithProfile
 
-		_, err := self.GetMaster().Select(&jobs, `update storage.upload_file_jobs uu
+		_, err := s.GetMaster().Select(&jobs, `update storage.upload_file_jobs uu
 set attempts = attempts + 1
   ,state = 1
   ,updated_at = extract(EPOCH from now()) :: BIGINT
@@ -116,7 +118,7 @@ returning tmp.*`, map[string]interface{}{
 			"UseDef":    defStore,
 			"Instance":  instance,
 			"Limit":     limit,
-			"UpdatedAt": model.GetMillis() - betweenAttemptSec,
+			"UpdatedAt": model.GetMillis() - retryInterval.Milliseconds(),
 		})
 		if err != nil {
 			result.Err = model.NewInternalError("store.sql_upload_job.update_with_profile.app_error", err.Error())
