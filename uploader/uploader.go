@@ -14,29 +14,29 @@ import (
 )
 
 type UploaderInterfaceImpl struct {
-	App               *app.App
-	betweenAttemptSec int64
-	limit             int
-	schedule          chan struct{}
-	pollingInterval   time.Duration
-	stopSignal        chan struct{}
-	pool              interfaces.PoolInterface
-	mx                sync.RWMutex
-	stopped           bool
-	log               *wlog.Logger
+	App             *app.App
+	retryInterval   time.Duration
+	limit           int
+	schedule        chan struct{}
+	pollingInterval time.Duration
+	stopSignal      chan struct{}
+	pool            interfaces.PoolInterface
+	mx              sync.RWMutex
+	stopped         bool
+	log             *wlog.Logger
 }
 
 func init() {
 	app.RegisterUploader(func(a *app.App) interfaces.UploadRecordingsFilesInterface {
 		wlog.Debug("Initialize uploader")
 		return &UploaderInterfaceImpl{
-			App:               a,
-			limit:             100,
-			betweenAttemptSec: 60,
-			schedule:          make(chan struct{}, 1),
-			stopSignal:        make(chan struct{}),
-			pollingInterval:   time.Second * 2,
-			pool:              pool.NewPool(100, 10), //FIXME added config
+			App:             a,
+			limit:           100,
+			retryInterval:   time.Minute,
+			schedule:        make(chan struct{}, 1),
+			stopSignal:      make(chan struct{}),
+			pollingInterval: time.Second * 2,
+			pool:            pool.NewPool(100, 10), // FIXME added config
 			log: a.Log.With(
 				wlog.Namespace("context"),
 				wlog.String("scope", "uploader"),
@@ -60,7 +60,7 @@ func (u *UploaderInterfaceImpl) run() {
 		case <-u.schedule:
 		case <-time.After(u.pollingInterval):
 		start:
-			if result = <-u.App.Store.UploadJob().UpdateWithProfile(u.limit, u.App.GetInstanceId(), u.betweenAttemptSec, u.App.UseDefaultStore()); result.Err != nil {
+			if result = <-u.App.Store.UploadJob().UpdateWithProfile(u.limit, u.App.GetInstanceId(), u.retryInterval, u.App.UseDefaultStore()); result.Err != nil {
 				u.log.Critical(result.Err.Error(),
 					wlog.Err(result.Err),
 				)
