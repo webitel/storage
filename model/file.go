@@ -27,6 +27,7 @@ type SearchFile struct {
 	AgentIds       []int
 	MimeType       *string
 	CallId         *string
+	ForDownload    bool // only the files the caller may download
 }
 
 type CustomFileProperties struct {
