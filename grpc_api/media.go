@@ -40,7 +40,9 @@ func (api *media) SearchMediaFile(ctx context.Context, in *storage.SearchMediaFi
 			Fields:  in.Fields,
 			Sort:    in.Sort,
 		},
-		Ids: in.Id,
+		Ids:       in.GetId(),
+		Sources:   in.GetSource(),
+		CreatedBy: in.GetCreatedBy(),
 	}
 
 	list, endOfList, err = api.ctrl.SearchMediaFile(session, session.Domain(0), req)
@@ -109,5 +111,6 @@ func toGrpcMediaFile(src *model.MediaFile) *storage.MediaFile {
 		Name:      src.Name,
 		Size:      src.Size,
 		MimeType:  src.MimeType,
+		Source:    src.Source,
 	}
 }

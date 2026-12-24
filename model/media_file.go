@@ -2,17 +2,31 @@ package model
 
 import (
 	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/webitel/storage/gen/storage"
+)
+
+const (
+	// MaxPersonalGreetings limits personal greetings per agent.
+	MaxPersonalGreetings = 5
+	// MaxPersonalGreetingDuration cuts longer personal greeting recordings.
+	MaxPersonalGreetingDuration = 10 * time.Minute
 )
 
 type MediaFile struct {
 	BaseFile
 	DomainRecord
-	DomainName string `json:"-" db:"domain_name"`
+	DomainName string                  `json:"-" db:"domain_name"`
+	Source     storage.MediaFileSource `json:"source" db:"source"`
 }
 
 type SearchMediaFile struct {
 	ListRequest
-	Ids []uint32
+	Ids       []uint32
+	Sources   []storage.MediaFileSource
+	CreatedBy []int64
 }
 
 func (MediaFile) DefaultOrder() string {
@@ -20,7 +34,7 @@ func (MediaFile) DefaultOrder() string {
 }
 
 func (a MediaFile) AllowFields() []string {
-	return []string{"id", "name", "mime_type", "size", "domain_id", "created_at", "created_by", "updated_at", "updated_by"}
+	return []string{"id", "name", "mime_type", "size", "domain_id", "created_at", "created_by", "updated_at", "updated_by", "source"}
 }
 
 func (a MediaFile) DefaultFields() []string {
@@ -81,4 +95,28 @@ func NewDeleteMediaFileRequest(id int, force bool) *DeleteMediaFileRequest {
 		ID:    id,
 		Force: force,
 	}
+}
+
+// IsPersonalGreetingOf reports whether the file is a personal greeting recorded by the user.
+func (a *MediaFile) IsPersonalGreetingOf(userID int64) bool {
+	return a.Source == storage.MediaFileSource_PersonalGreetingSource &&
+		a.CreatedBy != nil && int64(a.CreatedBy.Id) == userID
+}
+
+// PersonalGreetingOwner is the user data used to name a personal greeting.
+type PersonalGreetingOwner struct {
+	UserName string `db:"user_name"`
+	Timezone string `db:"timezone"`
+}
+
+const personalGreetingUserNameMax = 80
+
+// PersonalGreetingName builds the greeting name from the user name and the record time.
+func PersonalGreetingName(userName string, t time.Time) string {
+	name := []rune(strings.Join(strings.Fields(userName), ""))
+	if len(name) > personalGreetingUserNameMax {
+		name = name[:personalGreetingUserNameMax]
+	}
+
+	return SafeStoreName(string(name) + "_" + t.Format("2006-01-02_15-04-05"))
 }
