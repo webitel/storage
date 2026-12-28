@@ -109,7 +109,7 @@ type PersonalGreetingOwner struct {
 	Timezone string `db:"timezone"`
 }
 
-const personalGreetingUserNameMax = 80
+const personalGreetingUserNameMax = 78
 
 // PersonalGreetingName builds the greeting name from the user name and the record time.
 func PersonalGreetingName(userName string, t time.Time) string {
