@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lib/pq"
+	"github.com/webitel/storage/gen/storage"
 	"github.com/webitel/storage/model"
 	"github.com/webitel/storage/store"
 )
@@ -33,12 +34,12 @@ func (s *SqlMediaFileStore) Create(file *model.MediaFile) (*model.MediaFile, mod
                                      properties,
                                      instance,
                                      created_by,
-                                     created_at, updated_by, updated_at, domain_id)
-    values (:Name, :Size, :Mime, :Properties, :Instance, :CreatedBy, :CreatedAt, :UpdatedBy, :UpdatedAt, :DomainId)
+                                     created_at, updated_by, updated_at, domain_id, source)
+    values (:Name, :Size, :Mime, :Properties, :Instance, :CreatedBy, :CreatedAt, :UpdatedBy, :UpdatedAt, :DomainId, :Source)
     returning *
 )
 select f.id, f.name, f.created_at, call_center.cc_get_lookup(c.id, c.name) created_by,
-       f.updated_at, call_center.cc_get_lookup(u.id, u.name) updated_by, f.mime_type, f.size, properties, d.name as domain_name
+       f.updated_at, call_center.cc_get_lookup(u.id, u.name) updated_by, f.mime_type, f.size, properties, d.name as domain_name, f.source
 from f
     left join directory.wbt_user c on f.created_by = c.id
     left join directory.wbt_user u on f.updated_by = u.id
@@ -53,6 +54,7 @@ from f
 		"UpdatedBy":  file.UpdatedBy.GetSafeId(),
 		"UpdatedAt":  file.UpdatedAt,
 		"DomainId":   file.DomainId,
+		"Source":     file.Source,
 	})
 
 	if err != nil {
@@ -70,15 +72,20 @@ func (s *SqlMediaFileStore) GetAllPage(domainId int64, search *model.SearchMedia
 	var files []*model.MediaFile
 
 	f := map[string]interface{}{
-		"DomainId": domainId,
-		"Ids":      pq.Array(search.Ids),
-		"Q":        search.GetQ(),
+		"DomainId":  domainId,
+		"Ids":       pq.Array(search.Ids),
+		"Q":         search.GetQ(),
+		"Sources":   pq.Array(search.Sources),
+		"CreatedBy": pq.Array(search.CreatedBy),
 	}
 
 	err := s.ListQuery(&files, search.ListRequest,
 		`domain_id = :DomainId
 				and (:Ids::int[] isnull or id = any(:Ids))
-				and (:Q::varchar isnull or (name ilike :Q::varchar ))`,
+				and (:Q::varchar isnull or (name ilike :Q::varchar ))
+				and (:Sources::smallint[] isnull or source = any(:Sources::smallint[]))
+				and (:CreatedBy::int8[] isnull or id = any(array(select m.id from storage.media_files m
+					where m.domain_id = :DomainId and m.created_by = any(:CreatedBy::int8[]))))`,
 		model.MediaFile{}, f)
 
 	if err != nil {
@@ -92,7 +99,7 @@ func (s *SqlMediaFileStore) Get(domainId int64, id int) (*model.MediaFile, model
 	var file *model.MediaFile
 
 	err := s.GetMaster().SelectOne(&file, `select f.id, f.name, f.created_at, call_center.cc_get_lookup(c.id, c.name) created_by,
-       f.updated_at, call_center.cc_get_lookup(u.id, u.name) updated_by, f.mime_type, f.size, properties, d.name as domain_name
+       f.updated_at, call_center.cc_get_lookup(u.id, u.name) updated_by, f.mime_type, f.size, properties, d.name as domain_name, f.source
 	from  storage.media_files f
 		left join directory.wbt_user c on f.created_by = c.id
 		left join directory.wbt_user u on f.updated_by = u.id
@@ -106,6 +113,130 @@ func (s *SqlMediaFileStore) Get(domainId int64, id int) (*model.MediaFile, model
 	}
 
 	return file, nil
+}
+
+func (s SqlMediaFileStore) PersonalGreetingOwner(ctx context.Context, domainID, userID int64) (*model.PersonalGreetingOwner, model.AppError) {
+	var owner model.PersonalGreetingOwner
+
+	err := s.GetReplica().WithContext(ctx).SelectOne(&owner, `select coalesce(nullif(btrim(u.name), ''), u.username)::text as user_name,
+       coalesce((select case jsonb_typeof(st.value)
+                            when 'object' then st.value ->> 'timezone'
+                            when 'string' then st.value #>> '{}'
+                            else null
+                        end
+                 from directory.wbt_user_setting st
+                 where st.user_id = u.id and st.name = 'timezone'), '') as timezone
+from directory.wbt_user u
+where u.id = :UserId and u.dc = :DomainId`, map[string]any{
+		"DomainId": domainID,
+		"UserId":   userID,
+	})
+	if err != nil {
+		return nil, model.NewCustomCodeError("store.sql_media_file.greeting_owner.app_error", err.Error(), extractCodeFromErr(err))
+	}
+
+	return &owner, nil
+}
+
+// CreatePersonalGreeting inserts a personal greeting of an agent within the limit, adding a name suffix on collision.
+func (s SqlMediaFileStore) CreatePersonalGreeting(ctx context.Context, file *model.MediaFile) (*model.MediaFile, model.AppError) {
+	tx, err := s.GetMaster().Begin()
+	if err != nil {
+		return nil, model.NewInternalError("store.sql_media_file.greeting.create.app_error", err.Error())
+	}
+
+	defer func() { _ = tx.Rollback() }()
+
+	ex := tx.WithContext(ctx)
+	params := map[string]any{
+		"DomainId":   file.DomainId,
+		"UserId":     file.CreatedBy.GetSafeId(),
+		"Size":       file.Size,
+		"Mime":       file.MimeType,
+		"Properties": model.StringInterfaceToJson(file.Properties),
+		"Instance":   file.Instance,
+		"CreatedAt":  file.CreatedAt,
+		"Source":     storage.MediaFileSource_PersonalGreetingSource,
+	}
+
+	agent, err := ex.SelectNullInt(`select a.id from call_center.cc_agent a
+where a.domain_id = :DomainId and a.user_id = :UserId
+for no key update`, params)
+	if err != nil {
+		return nil, model.NewCustomCodeError("store.sql_media_file.greeting.create.app_error", err.Error(), extractCodeFromErr(err))
+	}
+
+	if !agent.Valid {
+		return nil, model.NewForbiddenError("store.sql_media_file.greeting.not_agent", "Personal greeting is available to agents only")
+	}
+
+	count, err := ex.SelectInt(`select count(*) from storage.media_files
+where domain_id = :DomainId and created_by = :UserId and source = :Source`, params)
+	if err != nil {
+		return nil, model.NewCustomCodeError("store.sql_media_file.greeting.create.app_error", err.Error(), extractCodeFromErr(err))
+	}
+
+	if count >= model.MaxPersonalGreetings {
+		return nil, model.NewBadRequestError("store.sql_media_file.greeting.limit", "Maximum number of personal greetings reached")
+	}
+
+	var res model.MediaFile
+
+	// own greetings of the same second take at most the limit of names
+	for i := 1; i <= model.MaxPersonalGreetings; i++ {
+		params["Name"] = file.Name
+		if i > 1 {
+			params["Name"] = fmt.Sprintf("%s_%d", file.Name, i)
+		}
+
+		err = ex.SelectOne(&res, `with f as (
+    insert into storage.media_files (name, size, mime_type, properties, instance, created_by,
+                                     created_at, updated_by, updated_at, domain_id, source)
+    values (:Name, :Size, :Mime, :Properties, :Instance, :UserId, :CreatedAt, :UserId, :CreatedAt, :DomainId, :Source)
+    on conflict do nothing
+    returning *
+)
+select f.id, f.name, f.created_at, call_center.cc_get_lookup(c.id, c.name) created_by,
+       f.updated_at, call_center.cc_get_lookup(c.id, c.name) updated_by, f.mime_type, f.size, f.properties, d.name as domain_name, f.source
+from f
+    left join directory.wbt_user c on f.created_by = c.id
+    inner join directory.wbt_domain d on d.dc = f.domain_id`, params)
+		if err == nil {
+			break
+		}
+
+		if err != sql.ErrNoRows {
+			return nil, model.NewCustomCodeError("store.sql_media_file.greeting.create.app_error", fmt.Sprintf("name=%s, %s", file.Name, err.Error()), extractCodeFromErr(err))
+		}
+	}
+
+	if err != nil {
+		return nil, model.NewInternalError("store.sql_media_file.save.saving.duplicate", "name="+file.Name)
+	}
+
+	if err = tx.Commit(); err != nil {
+		return nil, model.NewCustomCodeError("store.sql_media_file.greeting.create.app_error", err.Error(), extractCodeFromErr(err))
+	}
+
+	return &res, nil
+}
+
+// SetFile stores the size, instance and properties of a written file.
+func (s SqlMediaFileStore) SetFile(ctx context.Context, file *model.MediaFile) model.AppError {
+	_, err := s.GetMaster().WithContext(ctx).Exec(`update storage.media_files
+set size = :Size, instance = :Instance, properties = :Properties
+where domain_id = :DomainId and id = :Id`, map[string]any{
+		"DomainId":   file.DomainId,
+		"Id":         file.Id,
+		"Size":       file.Size,
+		"Instance":   file.Instance,
+		"Properties": model.StringInterfaceToJson(file.Properties),
+	})
+	if err != nil {
+		return model.NewCustomCodeError("store.sql_media_file.set_file.app_error", fmt.Sprintf("Id=%v, %s", file.Id, err.Error()), extractCodeFromErr(err))
+	}
+
+	return nil
 }
 
 func (s SqlMediaFileStore) Delete(ctx context.Context, domainId, id int64) model.AppError {

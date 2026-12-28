@@ -2,9 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"time"
 
+	"github.com/webitel/wlog"
+
+	"github.com/webitel/storage/gen/storage"
 	"github.com/webitel/storage/model"
+	"github.com/webitel/storage/utils"
 )
 
 func (app *App) SaveMediaFile(src io.ReadCloser, mediaFile *model.MediaFile) (*model.MediaFile, model.AppError) {
@@ -38,6 +48,139 @@ func (app *App) SaveMediaFile(src io.ReadCloser, mediaFile *model.MediaFile) (*m
 	} else {
 		return mediaFile, nil
 	}
+}
+
+// SavePersonalGreeting converts an agent recording to telephony WAV and saves it as a media file.
+func (app *App) SavePersonalGreeting(ctx context.Context, src io.ReadCloser, mediaFile *model.MediaFile) (*model.MediaFile, model.AppError) {
+	owner, err := app.Store.MediaFile().PersonalGreetingOwner(ctx, mediaFile.DomainId, int64(mediaFile.CreatedBy.Id))
+	if err != nil {
+		return nil, err
+	}
+
+	loc, locErr := time.LoadLocation(owner.Timezone)
+	if owner.Timezone == "" || locErr != nil {
+		loc = time.UTC
+	}
+
+	mediaFile.Channel = model.NewString(model.UploadFileChannelMedia)
+	mediaFile.Name = model.PersonalGreetingName(owner.UserName, time.Now().In(loc))
+	mediaFile.MimeType = "audio/wav"
+	mediaFile.Source = storage.MediaFileSource_PersonalGreetingSource
+
+	if err = mediaFile.IsValid(); err != nil {
+		return nil, err
+	}
+
+	wav, err := app.telephonyWav(ctx, src)
+	if err != nil {
+		return nil, err
+	}
+
+	defer func() {
+		_ = wav.Close()
+		_ = os.Remove(wav.Name())
+	}()
+
+	res, err := app.Store.MediaFile().CreatePersonalGreeting(ctx, mediaFile)
+	if err != nil {
+		return nil, err
+	}
+
+	mediaFile.Id = res.Id
+	mediaFile.Name = res.Name
+
+	if err = app.writePersonalGreeting(ctx, wav, mediaFile); err != nil {
+		if delErr := app.Store.MediaFile().Delete(ctx, mediaFile.DomainId, mediaFile.Id); delErr != nil {
+			wlog.Error(fmt.Sprintf("failed to remove personal greeting %d: %s", mediaFile.Id, delErr.Error()))
+		}
+
+		return nil, err
+	}
+
+	res.Size = mediaFile.Size
+	res.Properties = mediaFile.Properties
+
+	return res, nil
+}
+
+// writePersonalGreeting stores the converted greeting under the reserved name.
+func (app *App) writePersonalGreeting(ctx context.Context, wav io.ReadCloser, mediaFile *model.MediaFile) model.AppError {
+	src, err := app.FilePolicyForUpload(mediaFile.DomainId, &mediaFile.BaseFile, wav)
+	if err != nil {
+		return err
+	}
+
+	size, err := app.MediaFileStore.Write(src, mediaFile)
+	if err != nil {
+		return err
+	}
+
+	mediaFile.Size = size
+	mediaFile.Instance = app.GetInstanceId()
+
+	if err = app.Store.MediaFile().SetFile(ctx, mediaFile); err != nil {
+		_ = app.MediaFileStore.Remove(mediaFile)
+
+		return err
+	}
+
+	return nil
+}
+
+// telephonyWav spools the recording and returns its telephony WAV copy opened for reading.
+func (app *App) telephonyWav(ctx context.Context, src io.Reader) (*os.File, model.AppError) {
+	in, err := os.CreateTemp(app.Config().TempDir, "greeting-src-*")
+	if err != nil {
+		return nil, model.NewInternalError("app.media.greeting.spool.app_error", err.Error())
+	}
+
+	defer func() {
+		_ = in.Close()
+		_ = os.Remove(in.Name())
+	}()
+
+	maxSize := app.MaxUploadFileSize()
+	if maxSize > 0 {
+		src = io.LimitReader(src, maxSize+1)
+	}
+
+	n, err := io.Copy(in, src)
+	if err != nil {
+		return nil, model.NewInternalError("app.media.greeting.spool.app_error", err.Error())
+	}
+
+	if maxSize > 0 && n > maxSize {
+		return nil, model.NewCustomCodeError("app.media.greeting.size.app_error", "Recording is too large", http.StatusRequestEntityTooLarge)
+	}
+
+	out, err := os.CreateTemp(app.Config().TempDir, "greeting-*.wav")
+	if err != nil {
+		return nil, model.NewInternalError("app.media.greeting.spool.app_error", err.Error())
+	}
+
+	_ = out.Close()
+
+	if err = utils.TelephonyWav(ctx, in.Name(), out.Name(), model.MaxPersonalGreetingDuration); err != nil {
+		_ = os.Remove(out.Name())
+
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			wlog.Warn(fmt.Sprintf("personal greeting conversion failed: %s", err))
+
+			return nil, model.NewBadRequestError("app.media.greeting.audio.app_error", "Unsupported or corrupted audio")
+		}
+
+		return nil, model.NewInternalError("app.media.greeting.convert.app_error", err.Error())
+	}
+
+	wav, err := os.Open(out.Name())
+	if err != nil {
+		_ = os.Remove(out.Name())
+
+		return nil, model.NewInternalError("app.media.greeting.spool.app_error", err.Error())
+	}
+
+	return wav, nil
 }
 
 func (app *App) GetMediaFilePage(domainId int64, search *model.SearchMediaFile) ([]*model.MediaFile, bool, model.AppError) {
