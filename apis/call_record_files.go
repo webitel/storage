@@ -85,7 +85,7 @@ func streamFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if c.Err = c.Ctrl.CheckScreenRecordingRead(&c.Session, file); c.Err != nil {
+	if c.Err = c.Ctrl.CheckFileRead(&c.Session, file); c.Err != nil {
 		return
 	}
 
@@ -170,7 +170,7 @@ func downloadFile(c *Context, w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if c.Err = c.Ctrl.CheckScreenRecordingRead(&c.Session, file); c.Err != nil {
+	if c.Err = c.Ctrl.CheckFileRead(&c.Session, file); c.Err != nil {
 		return
 	}
 

@@ -14,6 +14,13 @@ var (
 	PdfMimePrefix   = "application/pdf"
 )
 
+// Types of screen recording files in a search, mapped to mime types by the store.
+const (
+	ScreenrecordingTypePdf           = "pdf"
+	ScreenrecordingTypeScreenshot    = "screenshot"
+	ScreenrecordingTypeScreensharing = "screenrecording"
+)
+
 type SearchFile struct {
 	ListRequest
 	Ids            []int64
