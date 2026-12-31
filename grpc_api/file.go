@@ -691,11 +691,11 @@ func (api *file) SearchScreenRecordings(ctx context.Context, in *storage.SearchS
 
 	switch in.GetType() {
 	case storage.ScreenrecordingType_PDF:
-		search.Channels = []string{"pdf"}
+		search.Channels = []string{model.ScreenrecordingTypePdf}
 	case storage.ScreenrecordingType_SCREENSHOT:
-		search.Channels = []string{"screenshot"}
+		search.Channels = []string{model.ScreenrecordingTypeScreenshot}
 	case storage.ScreenrecordingType_SCREENSHARING:
-		search.Channels = []string{"screenrecording"}
+		search.Channels = []string{model.ScreenrecordingTypeScreensharing}
 	default:
 		return nil, model.NewBadRequestError("grpc.screen_file", "bad channel")
 	}
@@ -757,15 +757,17 @@ func (api *file) SearchScreenRecordingsByAgent(ctx context.Context, in *storage.
 		Removed:  model.NewBool(false),
 		Channels: []string{},
 		AgentIds: []int{int(in.GetAgentId())},
+
+		ForDownload: in.GetForDownload(),
 	}
 
 	switch in.GetType() {
 	case storage.ScreenrecordingType_PDF:
-		search.Channels = []string{"pdf"}
+		search.Channels = []string{model.ScreenrecordingTypePdf}
 	case storage.ScreenrecordingType_SCREENSHOT:
-		search.Channels = []string{"screenshot"}
+		search.Channels = []string{model.ScreenrecordingTypeScreenshot}
 	case storage.ScreenrecordingType_SCREENSHARING:
-		search.Channels = []string{"screenrecording"}
+		search.Channels = []string{model.ScreenrecordingTypeScreensharing}
 	default:
 		return nil, model.NewBadRequestError("grpc.screen_file", "bad channel")
 	}
@@ -836,6 +838,7 @@ func (api *file) SearchScreenRecordingsByCall(ctx context.Context, in *storage.S
 		Removed:      model.NewBool(false),
 		Channels:     []string{},
 		CallId:       &callID,
+		ForDownload:  in.GetForDownload(),
 	}
 
 	//client side send "properties" to retrive "custom_properties" due to proto contract naming
@@ -845,11 +848,11 @@ func (api *file) SearchScreenRecordingsByCall(ctx context.Context, in *storage.S
 
 	switch in.GetType() {
 	case storage.ScreenrecordingType_PDF:
-		search.Channels = []string{"pdf"}
+		search.Channels = []string{model.ScreenrecordingTypePdf}
 	case storage.ScreenrecordingType_SCREENSHOT:
-		search.Channels = []string{"screenshot"}
+		search.Channels = []string{model.ScreenrecordingTypeScreenshot}
 	case storage.ScreenrecordingType_SCREENSHARING:
-		search.Channels = []string{"screenrecording"}
+		search.Channels = []string{model.ScreenrecordingTypeScreensharing}
 	default:
 		return nil, model.NewBadRequestError("grpc.screen_file", "bad type")
 	}

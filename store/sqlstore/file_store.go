@@ -83,9 +83,9 @@ func (self *SqlFileStore) GetScreenRecordings(ctx context.Context, domainId int6
 	var files []*model.File
 
 	channelMimes := map[string]string{
-		"pdf":             "application/pdf",
-		"screenshot":      "image/%",
-		"screenrecording": "video/%",
+		model.ScreenrecordingTypePdf:           "application/pdf",
+		model.ScreenrecordingTypeScreenshot:    "image/%",
+		model.ScreenrecordingTypeScreensharing: "video/%",
 	}
 
 	var mimeFilters []string

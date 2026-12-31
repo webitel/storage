@@ -2,14 +2,119 @@ package controller
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/webitel/engine/pkg/wbt/auth_manager"
 
 	"github.com/webitel/storage/model"
 )
 
-func fileDeleteObjclass(f *model.File) string {
+const sysNamePeriodToPlaybackRecord = "period_to_playback_records"
+
+var (
+	ErrNoPermissionRecordFile = model.NewForbiddenError("call.recordings.access.forbidden", "Not allow")
+	errNoDownloadRecordFile   = model.NewForbiddenError("call.recordings.download.forbidden", "Not allow")
+)
+
+// isRecordFile reports whether the file is a call or screen recording, i.e. not a screenshot or a PDF.
+func isRecordFile(f *model.File) bool {
+	if f.Channel == nil {
+		return false
+	}
+
+	switch *f.Channel {
+	case model.UploadFileChannelCall, model.UploadFileChannelScreenRecording:
+		return !isVideocallMime(f.MimeType)
+	}
+
+	return false
+}
+
+// CheckFileRead requires read access to the object class of a screen recording or videocall file.
+// Call records are left to the record file rights.
+func (c *Controller) CheckFileRead(session *auth_manager.Session, f *model.File) model.AppError {
+	objclass := fileObjclass(f)
+	if objclass == model.PERMISSION_SCOPE_RECORD_FILE {
+		return nil
+	}
+
+	if permission := session.GetPermission(objclass); !permission.CanRead() {
+		return c.app.MakePermissionError(session, permission, auth_manager.PERMISSION_ACCESS_READ)
+	}
+
+	return nil
+}
+
+// CheckRecordDownload requires the rights to download the file if it is a call or screen recording.
+func (c *Controller) CheckRecordDownload(ctx context.Context, session *auth_manager.Session, f *model.File) model.AppError {
+	if !isRecordFile(f) {
+		return nil
+	}
+
+	if !c.AllowPlayback(ctx, session, f.CreatedAt) {
+		return ErrNoPermissionRecordFile
+	}
+
+	return checkDownloadPermission(session)
+}
+
+func checkDownloadPermission(session *auth_manager.Session) model.AppError {
+	if !session.HasAction(model.PermissionDownloadRecordFile) ||
+		!session.GetPermission(model.PERMISSION_SCOPE_RECORD_FILE).CanRead() {
+		return errNoDownloadRecordFile
+	}
+
+	return nil
+}
+
+// AllowPlayback reports whether the session may play back a record created at the given time.
+func (c *Controller) AllowPlayback(ctx context.Context, session *auth_manager.Session, createdAt int64) bool {
+	from, ok := c.playbackFrom(ctx, session)
+
+	return ok && (from == 0 || createdAt > from)
+}
+
+// playbackFrom returns the time from which the session may play back records, 0 when it is not limited.
+func (c *Controller) playbackFrom(ctx context.Context, session *auth_manager.Session) (int64, bool) {
+	if session.HasAction(auth_manager.PermissionRecordFile) {
+		return 0, true
+	}
+
+	if session.HasAction(auth_manager.PermissionTimeLimitedRecordFile) {
+		if days, _ := c.app.GetCachedSystemSetting(ctx, session.Domain(0), sysNamePeriodToPlaybackRecord); days.Int() != nil {
+			return time.Now().Add(-(time.Hour * 24 * time.Duration(*days.Int()))).UnixMilli(), true
+		}
+	}
+
+	return 0, false
+}
+
+// limitToDownloadable narrows a search of recordings to those the session may download.
+func (c *Controller) limitToDownloadable(ctx context.Context, session *auth_manager.Session, search *model.SearchFile) model.AppError {
+	from, ok := c.playbackFrom(ctx, session)
+	if !ok {
+		return ErrNoPermissionRecordFile
+	}
+
+	if err := checkDownloadPermission(session); err != nil {
+		return err
+	}
+
+	if from > 0 {
+		if search.UploadedAt == nil {
+			search.UploadedAt = &model.FilterBetween{}
+		}
+
+		search.UploadedAt.From = max(search.UploadedAt.From, from)
+	}
+
+	return nil
+}
+
+// fileObjclass returns the object class that governs the file.
+func fileObjclass(f *model.File) string {
 	if f.Channel != nil {
 		switch *f.Channel {
 		case model.UploadFileChannelScreenRecording:
@@ -33,7 +138,7 @@ func (c *Controller) ensureFilesDeletable(session *auth_manager.Session, files [
 	checked := make(map[string]struct{}, 3)
 
 	for _, f := range files {
-		obj := fileDeleteObjclass(f)
+		obj := fileObjclass(f)
 		if _, ok := checked[obj]; ok {
 			continue
 		}
@@ -138,6 +243,12 @@ func (c *Controller) SearchScreenRecordings(ctx context.Context, session *auth_m
 	permission := session.GetPermission(screenRecordingsObjclass(screenrecordingChannel))
 	if !permission.CanRead() {
 		return nil, false, c.app.MakePermissionError(session, permission, auth_manager.PERMISSION_ACCESS_READ)
+	}
+
+	if search.ForDownload && slices.Contains(search.Channels, model.ScreenrecordingTypeScreensharing) {
+		if err := c.limitToDownloadable(ctx, session, search); err != nil {
+			return nil, false, err
+		}
 	}
 
 	return c.app.SearchScreenRecordings(ctx, session.Domain(0), search, screenrecordingChannel)
